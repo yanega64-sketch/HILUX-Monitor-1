@@ -17,6 +17,7 @@
 :root{color-scheme:dark;--bg:#0f1316;--panel:#171d21;--panel2:#1e262b;--line:#2a343a;--ink:#e8eef0;--dim:#8a979e;--cy:#3fd0e0;--or:#ff9a1f;--rd:#ff4d4d;--gr:#3ddc84;--am:#ffbf3c}
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -162,7 +163,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
       <div class="col" id="colR"></div>
     </div>
     <div class="spare" id="spare"></div>
-    <p class="note" style="text-align:center">Ketuk ban untuk memasangkan sensor. Data sensor diteruskan oleh Hilux Hub (ESP32).</p>
+    <p class="note" style="text-align:center">Ketuk ban untuk memasangkan sensor.</p>
     <div class="acts demoOnly">
       <button class="btn" id="leak">Simulasikan ban belakang kiri bocor</button>
       <button class="btn" id="pump">Pompa semua ban</button>
@@ -217,6 +218,13 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="row"><span>Hilux Hub (Aux + TPMS): <b id="hubSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="hubBtn">Hubungkan Hub</button><button class="btn" id="hubOff">Putuskan</button></span></div>
         <div class="row"><span>Mode demo (data simulasi)</span><button class="sw" role="switch" aria-checked="false" id="demoSw" aria-label="Mode demo"></button></div>
         <p class="note">Setiap kali halaman dibuka, ketuk “Hubungkan” sekali untuk tiap perangkat. Begitulah aturan keamanan Bluetooth di browser.</p>
+      </div>
+      <div class="card conn">
+        <h2>Sensor ban (TPMS) langsung, tanpa ESP32</h2>
+        <div class="row"><span>Status: <b id="tpSt">-</b></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="tpBtn">Hubungkan sensor ban</button><button class="btn" id="tpAll">Pilih dari semua perangkat</button></span></div>
+        <div class="row"><span>Dukungan browser ini</span><button class="btn" id="tpCheck">Cek dukungan</button></div>
+        <div id="tpCaps" class="note"></div>
+        <p class="note">Jika browser bisa memindai, satu ketukan langsung menangkap semua sensor. Jika tidak, ketuk “Hubungkan sensor ban” sekali untuk tiap sensor (biasanya bernama TPMS1…TPMS4). Sensor eksternal baru menyiarkan data saat tekanan berubah atau roda berputar. Data dari Hilux Hub tetap diterima jika hub dipakai.</p>
       </div>
       <div class="card">
         <h2>Satuan &amp; suara</h2>
@@ -427,6 +435,43 @@ const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3
   disconnect(){this.manual=true;if(this.dev&&this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
 };
 
+// ---------- TPMS langsung (Web Bluetooth: requestLEScan / watchAdvertisements) ----------
+function decodeTpms(bytes,name,uuids,devId,rssi){
+  const d=bytes;
+  if(d.length>=18&&d[0]===0x00&&d[1]===0x01&&(d[2]&0xF0)===0x80){
+    const u32=i=>(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0;
+    const t=(d[12]|d[13]<<8|d[14]<<16|d[15]<<24);
+    return{id:d.slice(2,8).map(h2).join(''),fmt:'ZEEPIN/TP630',p:u32(8)/1000,t:t/100,b:d[16],bv:null,alarm:d[17]!==0,rssi}}
+  const isBR=name==='BR'||(uuids||[]).some(u=>String(u).toLowerCase().startsWith('000027a5'));
+  if(isBR&&d.length>=5){const psi=((d[3]<<8)|d[4])/10;
+    return{id:'BR-'+String(devId).replace(/[^A-Za-z0-9]/g,'').slice(0,10),fmt:'BR',p:Math.max(0,psi*6.894757-101.325),t:(d[2]<<24>>24),b:null,bv:d[1]/10,alarm:false,rssi}}
+  return null}
+const TPMSD={state:'Belum aktif',scan:null,devs:new Map(),
+  caps(){const bt=navigator.bluetooth||{};const proto=(typeof BluetoothDevice!=='undefined'&&BluetoothDevice.prototype)||{};
+    return{scan:typeof bt.requestLEScan==='function',watch:typeof proto.watchAdvertisements==='function',getDevices:typeof bt.getDevices==='function',bt:hasBT}},
+  set(s){this.state=s;render()},
+  onAdv(e){if(demo)return;const name=e.name||(e.device&&e.device.name)||'',rssi=e.rssi??0,devId=e.device?e.device.id:'';
+    const md=e.manufacturerData;if(!md||!md.forEach)return;
+    md.forEach((dv,cid)=>{const bytes=[cid&255,(cid>>8)&255];for(let i=0;i<dv.byteLength;i++)bytes.push(dv.getUint8(i));
+      const r=decodeTpms(bytes,name,e.uuids,devId,rssi);if(r){r.seen=Date.now();tires[r.id]=r}})},
+  bound:false,
+  bind(){if(this.bound)return;this.bound=true;navigator.bluetooth.addEventListener('advertisementreceived',e=>this.onAdv(e))},
+  async watch(d){if(this.devs.has(d.id))return;if(typeof d.watchAdvertisements!=='function')throw new Error('Browser ini tidak mendukung watchAdvertisements');
+    d.addEventListener('advertisementreceived',e=>this.onAdv(e));await d.watchAdvertisements();this.devs.set(d.id,d);
+    log('TPMS: memantau '+(d.name||d.id));this.set(this.devs.size+' sensor dipantau')},
+  async connect(all){
+    if(!hasBT)throw new Error('Browser tidak mendukung Bluetooth');
+    const c=this.caps();
+    if(c.scan&&!all){this.bind();this.scan=await navigator.bluetooth.requestLEScan({acceptAllAdvertisements:true,keepRepeatedDevices:true});
+      log('TPMS: pemindaian semua iklan BLE aktif');this.set('Memindai semua sensor');return}
+    const opts={optionalManufacturerData:[0x0100,0x0001],optionalServices:[]};
+    if(all)opts.acceptAllDevices=true;else opts.filters=[{namePrefix:'TPMS'},{namePrefix:'BR'},{namePrefix:'ZEEPIN'}];
+    const d=await navigator.bluetooth.requestDevice(opts);
+    await this.watch(d)},
+  async restore(){const c=this.caps();if(!c.getDevices||!c.watch)return;
+    try{const ds=await navigator.bluetooth.getDevices();for(const d of ds){if(/^(TPMS|BR|ZEEPIN)/i.test(d.name||''))await this.watch(d).catch(()=>{})}}catch(e){}}
+};
+
 // ---------- mode demo (simulasi) ----------
 const SC={idle:{rpm:760,spd:0,load:18,thr:0,boost:2,cool:86,iat:36,rail:32},kota:{rpm:1800,spd:40,load:42,thr:22,boost:55,cool:88,iat:38,rail:75,osc:1},
   tol:{rpm:2150,spd:100,load:52,thr:30,boost:85,cool:90,iat:40,rail:110},tanjakan:{rpm:2900,spd:38,load:92,thr:78,boost:145,cool:99,iat:52,rail:170},
@@ -522,7 +567,7 @@ function render(){
   $('auxchip').textContent=demo?'Hub (demo)':HUB.ok?'Hilux Hub terhubung':'Hub belum terhubung';$('auxchip').style.setProperty('--c',hubOk()?'var(--gr)':'#8a979e');
   $('modeLbl').textContent=demo?'Mode demo · data simulasi':'Data langsung dari kendaraan';
   $('scen').hidden=!demo;document.querySelectorAll('.demoOnly').forEach(e=>e.hidden=!demo);
-  $('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
+  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
   $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
   $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
   $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
@@ -549,6 +594,12 @@ $('leak').onclick=()=>{leak='RL'};
 $('pump').onclick=()=>{leak=null;for(const id in DEMO_T)if(tires[id])tires[id].base=DEMO_T[id][0]==='SP'?240:230};
 
 async function tryConnect(dev){try{await dev.connect()}catch(e){if(e&&e.name==='NotFoundError')return;dev.set('Gagal: '+e.message);log((dev===OBD?'OBD':'Hub')+' gagal: '+e.message)}}
+async function tpConnect(all){try{await TPMSD.connect(all)}catch(e){if(e&&e.name==='NotFoundError')return;TPMSD.set('Gagal: '+e.message);log('TPMS gagal: '+e.message)}}
+$('tpBtn').onclick=()=>tpConnect(false);$('tpAll').onclick=()=>tpConnect(true);
+$('tpCheck').onclick=()=>{const c=TPMSD.caps(),y=v=>v?'✓ ya':'✕ tidak';
+  $('tpCaps').innerHTML=`Web Bluetooth: ${y(c.bt)} · Pindai semua (requestLEScan): ${y(c.scan)} · Pantau per sensor (watchAdvertisements): ${y(c.watch)} · Ingat sensor (getDevices): ${y(c.getDevices)}<br>`+
+   (c.scan?'Browser ini bisa memindai semua sensor sekaligus.':c.watch?'Browser ini bisa memantau sensor satu per satu. Jika data ban tetap tidak muncul setelah ditambahkan, gunakan Hilux Hub.':'Browser ini tidak bisa membaca siaran sensor TPMS. Gunakan Hilux Hub (ESP32) untuk data ban.');
+  log('Cek TPMS: scan='+c.scan+' watch='+c.watch+' getDevices='+c.getDevices)};
 $('obdBtn').onclick=()=>tryConnect(OBD);$('hubBtn').onclick=()=>tryConnect(HUB);
 $('obdOff').onclick=()=>OBD.disconnect();$('hubOff').onclick=()=>HUB.disconnect();
 $('demoSw').onclick=()=>{if(demo){if(!hasBT){$('btinfo').hidden=false;return}exitDemo()}else{OBD.disconnect();HUB.disconnect();enterDemo()}save()};
@@ -558,7 +609,7 @@ function openSheet(pos){shPos=pos;$('shtitle').textContent='Sensor '+POS[pos];
   const list=Object.values(tires).sort((a,b)=>b.seen-a.seen);
   $('shlist').innerHTML=list.length?list.map(x=>{const at=Object.keys(cfg.assign).find(k=>cfg.assign[k]===x.id);
     return `<button class="sens" data-id="${esc(x.id)}"><span><span class="mono">${esc(x.id)}</span><br><span class="note">${esc(x.fmt)} · ${fp(x.p,cfg.uti)} ${cfg.uti} · ${x.rssi} dBm</span></span>${at?`<span class="tag">${at}</span>`:''}</button>`}).join('')
-    :'<p class="note">Belum ada sensor terdeteksi. Pastikan Hilux Hub terhubung dan sensor sudah terpasang di pentil.</p>';
+    :'<p class="note">Belum ada sensor terdeteksi. Buka Pengaturan → “Hubungkan sensor ban” (atau hubungkan Hilux Hub), dan pastikan sensor sudah terpasang di pentil.</p>';
   $('unassign').style.display=cfg.assign[pos]?'':'none';$('sheet').classList.add('on');$('shclose').focus()}
 const closeSheet=()=>$('sheet').classList.remove('on');
 $('shclose').onclick=closeSheet;$('sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
@@ -611,7 +662,7 @@ $('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}
 cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
 
 // mulai
-if(demo)enterDemo();
+if(demo)enterDemo();else TPMSD.restore();
 render();
 setInterval(()=>{if(demo)simStep();render()},200);
 }
