@@ -207,6 +207,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="row"><span>Protokol</span><span class="mono" id="iProto">-</span></div>
         <div class="row"><span>Barometer referensi</span><span class="mono" id="iBaro">-</span></div>
         <div class="row"><span>Kecepatan data</span><span class="mono" id="iRate">-</span></div>
+        <div class="row"><span>Kecepatan layar (animasi)</span><span class="mono" id="iFps">-</span></div>
       </div>
       <div class="card">
         <h2>Terminal ELM327</h2>
@@ -633,10 +634,16 @@ function beep(){if(!cfg.snd||!actx)return;try{const o=actx.createOscillator(),g=
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SM={};
 const TAU={rpm:.16,boost:.16,spd:.35,load:.25,thr:.15,cool:.8,iat:.6,volt:.6,rail:.25,egr:.4,oil:.8,amb:1,fuel:1.5,maf:.25,rate:.4,baro:1,peak:.12};
+// Waktu antar-data diukur per nilai: jika data datang jarang (browser hemat daya, adapter lambat),
+// jarum diperlambat agar tetap bergerak terus sampai data berikutnya tiba — bukan melompat lalu diam.
+const LASTV={},IVL={};
 function smooth(k,target,dt){
   if(target==null||!isFinite(target)){delete SM[k];return null}
+  const now=performance.now(),L=LASTV[k];
+  if(!L)LASTV[k]={v:target,t:now};else if(L.v!==target){const iv=Math.min(2,(now-L.t)/1000);IVL[k]=IVL[k]==null?iv:IVL[k]*.7+iv*.3;L.v=target;L.t=now}
   if(SM[k]==null||reduceMotion){SM[k]=target;return target}
-  SM[k]+=(target-SM[k])*(1-Math.exp(-dt/(TAU[k]||.3)));
+  const tau=Math.max(TAU[k]||.3,(IVL[k]||0)*.6);
+  SM[k]+=(target-SM[k])*(1-Math.exp(-dt/tau));
   if(Math.abs(target-SM[k])<1e-4)SM[k]=target;
   return SM[k]}
 const setT=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t};
@@ -658,7 +665,12 @@ function drawLive(dt){
     t.el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
 }
 let lastFrame=performance.now();
-function frame(now){const dt=Math.min(0.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;drawLive(dt);requestAnimationFrame(frame)}
+let simAcc=0,fpsN=0,fpsT=performance.now(),fps=0;
+function frame(now){const raw=Math.max(0,(now-lastFrame)/1000),dt=Math.min(0.1,raw);lastFrame=now;
+  if(demo){simAcc+=Math.min(raw,1);while(simAcc>=0.2){simStep();simAcc-=0.2}}
+  drawLive(dt);
+  fpsN++;if(now-fpsT>=1000){fps=fpsN*1000/(now-fpsT);fpsN=0;fpsT=now}
+  requestAnimationFrame(frame)}
 
 function render(){
   const live=obdLive(),S=sup();
@@ -677,7 +689,7 @@ function render(){
   $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
   $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
   $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
-  $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
+  $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iFps').textContent=fps?Math.round(fps)+' fps'+(fps<40?' (dibatasi browser)':''):'-';$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
   setH($('pids'),Object.entries(PIDS).map(([p,d])=>`<span class="${S.has(+p)?'y':'n'}">${d[3]} <span class="note">01${h2(+p)}</span></span>`).join(''));
   const w=warnings(),wb=$('warn');setH(wb,w.map(x=>`<div>${esc(x)}</div>`).join(''));wb.classList.toggle('on',w.length>0);
   if(w.length&&!hadWarn)beep();hadWarn=w.length>0;
@@ -778,7 +790,7 @@ buildGauges();
 if(demo)enterDemo();else TPMSD.restore();
 render();
 requestAnimationFrame(frame);
-setInterval(()=>{if(demo)simStep();render()},200);
+setInterval(render,200);
 }
 </script>
 </body>
