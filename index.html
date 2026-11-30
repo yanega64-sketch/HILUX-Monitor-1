@@ -116,6 +116,18 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-colum
 nav.tabs button{background:none;border:0;min-height:64px;font-size:13px;font-weight:600;color:var(--dim);display:grid;place-items:center;gap:2px;padding:6px 2px}
 nav.tabs button svg{width:24px;height:24px}
 nav.tabs button[aria-selected=true]{color:var(--or)}
+.gbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}.gbar .note{margin:0;flex:1 1 260px}
+.g .lab,.g .val,.g .u,.g .pk{position:relative}
+.s-analog .t,.s-retro .t{display:none}
+.s-sport .t{padding-top:14%}
+.s-semi .t{padding-top:30%}
+.s-digital .val{font-size:clamp(40px,4.6vw,66px)}.s-digital .t{padding-top:0;padding-bottom:12%}
+.s-barh .t{place-content:start;text-align:left;padding:9% 10%}.s-barh .val{font-size:clamp(30px,3.4vw,48px)}
+.s-barv .t{place-content:center start;text-align:left;padding:0 0 0 56%}.s-barv .val{font-size:clamp(26px,2.6vw,40px)}.s-barv .lab{font-size:13px}
+.gpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.gopt{background:var(--panel2);border:2px solid transparent;border-radius:16px;padding:8px;display:grid;gap:6px;text-align:center;font-weight:600;font-size:14px}
+.gopt[aria-pressed=true]{border-color:var(--or)}
+.gprev .g{background:transparent;pointer-events:none}.gprev .val{font-size:22px!important}.gprev .lab,.gprev .u,.gprev .pk{font-size:11px!important}
 @media(min-width:1100px){.gauges{grid-template-columns:repeat(4,minmax(0,1fr))}.g .val{font-size:clamp(30px,2.6vw,40px)}.g .lab,.g .pk{font-size:13px}}
 @media(max-width:900px){.dash,.two{grid-template-columns:minmax(0,1fr)}.auxbig{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.truckwrap{grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr);gap:12px}.truck{height:340px}.col{gap:70px}.tc.big .p{font-size:30px}.g .val{font-size:34px}.chips{margin-inline-start:0}}
@@ -147,7 +159,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
       <div>
         <div class="gauges" id="gauges"></div>
         <div class="tiles" id="tiles"></div>
-        <p class="note">Ketuk dua kali gauge Boost untuk mereset nilai puncak. Tanda “--” berarti ECU tidak mengirim data itu.</p>
+        <div class="gbar"><button class="btn" id="gnext">Gaya gauge: <b id="gstyleLbl">Klasik</b> ›</button><p class="note">Ketuk dua kali gauge Boost untuk mereset nilai puncak. Tanda “--” berarti ECU tidak mengirim data itu.</p></div>
       </div>
       <div class="side">
         <div class="card"><h2>Tekanan ban</h2><div class="minitires" id="minitires"></div></div>
@@ -226,6 +238,10 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div id="tpCaps" class="note"></div>
         <p class="note">Jika browser bisa memindai, satu ketukan langsung menangkap semua sensor. Jika tidak, ketuk “Hubungkan sensor ban” sekali untuk tiap sensor (biasanya bernama TPMS1…TPMS4). Sensor eksternal baru menyiarkan data saat tekanan berubah atau roda berputar. Data dari Hilux Hub tetap diterima jika hub dipakai.</p>
       </div>
+      <div class="card" style="grid-column:1/-1">
+        <h2>Gaya gauge</h2>
+        <div class="gpick" id="gpick"></div>
+      </div>
       <div class="card">
         <h2>Satuan &amp; suara</h2>
         <div class="field"><label for="ubo">Satuan boost</label><select id="ubo"><option>bar</option><option>psi</option><option>kPa</option></select></div>
@@ -271,7 +287,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const POS={FL:'Depan Kiri',FR:'Depan Kanan',RL:'Belakang Kiri',RR:'Belakang Kanan',SP:'Ban Serep'};
 
 // ---------- pengaturan ----------
-const cfg={ubo:'bar',uti:'psi',snd:true,pin:'1234',tcool:105,tiat:65,tboost:160,tvolt:12.8,tlow:200,thigh:310,ttemp:75,
+const cfg={gstyle:'klasik',ubo:'bar',uti:'psi',snd:true,pin:'1234',tcool:105,tiat:65,tboost:160,tvolt:12.8,tlow:200,thigh:310,ttemp:75,
   names:['Light Bar','Fog Lamp','Spot Kiri','Spot Kanan','Rock Light','Kompresor'],assign:{FL:null,FR:null,RL:null,RR:null,SP:null}};
 try{const s=JSON.parse(localStorage.getItem('hilux.cfg')||'{}');Object.assign(cfg,s);cfg.assign=Object.assign({FL:null,FR:null,RL:null,RR:null,SP:null},s.assign||{})}catch(e){}
 const save=()=>{try{localStorage.setItem('hilux.cfg',JSON.stringify(cfg))}catch(e){}};
@@ -502,13 +518,82 @@ function simStep(){tt+=0.2;const s=SC[scen];
 // ---------- tampilan ----------
 const G=[{k:'boost',lab:'Boost',min:-20,max:200,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
   {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
-$('gauges').innerHTML=G.map(g=>`<div class="g" id="g-${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">
-  <circle cx="100" cy="100" r="84" fill="none" stroke="#2a343a" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 100 100)"/>
-  <circle class="arc" cx="100" cy="100" r="84" fill="none" stroke="var(--cy)" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 100 100)"/>
-  ${g.boost?'<line class="peak" x1="100" y1="6" x2="100" y2="28" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0"/>':''}</svg>
-  <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u"></div><div class="pk"></div></div></div>`).join('');
-$('g-boost').addEventListener('dblclick',()=>{peak=0});
-let lastTap=0;$('g-boost').addEventListener('touchend',()=>{const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
+// ---------- gaya gauge (10 pilihan) ----------
+const GC={n:'#3fd0e0',a:'#ffbf3c',r:'#ff4d4d',off:'#55636b'};
+const Pt=(r,a,cx,cy)=>{const t=a*Math.PI/180;return[+(cx+r*Math.sin(t)).toFixed(2),+(cy-r*Math.cos(t)).toFixed(2)]};
+function ARC(r,a0,a1,cx=100,cy=100){
+  if(a1-a0>=359.9){const[x0,y0]=Pt(r,a0,cx,cy),[x1,y1]=Pt(r,a0+180,cx,cy);return`M${x0} ${y0}A${r} ${r} 0 1 1 ${x1} ${y1}A${r} ${r} 0 1 1 ${x0} ${y0}`}
+  const[x0,y0]=Pt(r,a0,cx,cy),[x1,y1]=Pt(r,a1,cx,cy);return`M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`}
+function niceTicks(min,max){const span=max-min,st=[.1,.2,.25,.5,1,2,2.5,5,10,20,25,50,100,200,250,500,1000,2000].find(s=>span/s<=5)||5000;
+  const v=[];for(let x=Math.ceil(min/st-1e-9)*st;x<=max+1e-9;x+=st)v.push(+x.toFixed(6));return{v,st}}
+const labTxt=(sp,v)=>sp.dmax>=1000?String(+(v/1000).toFixed(1)):String(+v.toFixed(2));
+const df=(sp,v)=>(v-sp.dmin)/(sp.dmax-sp.dmin);
+// garis skala + angka di sepanjang busur
+function dialTicks(sp,r1,r2,r3,rl,col,lcol,fs){let s='';const{v,st}=niceTicks(sp.dmin,sp.dmax),span=sp.a1-sp.a0;
+  for(const x of v){const a=sp.a0+df(sp,x)*span,[x1,y1]=Pt(r1,a,sp.cx,sp.cy),[x2,y2]=Pt(r2,a,sp.cx,sp.cy),[lx,ly]=Pt(rl,a,sp.cx,sp.cy);
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="3" stroke-linecap="round"/><text x="${lx}" y="${ly}" fill="${lcol}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Semi Condensed,Barlow,sans-serif" font-weight="600">${labTxt(sp,x)}</text>`;
+    for(let m=1;m<5;m++){const xv=x+st*m/5;if(xv>sp.dmax+1e-9)break;const am=sp.a0+df(sp,xv)*span,[a1x,a1y]=Pt(r1,am,sp.cx,sp.cy),[a2x,a2y]=Pt(r3,am,sp.cx,sp.cy);
+      s+=`<line x1="${a1x}" y1="${a1y}" x2="${a2x}" y2="${a2y}" stroke="${col}" stroke-width="1.5" opacity=".6"/>`}}
+  return s}
+const redZone=(sp,r,w,op=.45)=>sp.warnF<1?`<path d="${ARC(r,sp.a0+sp.warnF*(sp.a1-sp.a0),sp.a1,sp.cx,sp.cy)}" fill="none" stroke="${GC.r}" stroke-width="${w}" opacity="${op}"/>`:'';
+const needle=(sp,len,col,w=3)=>`<g class="needle"><path d="M${sp.cx-w} ${sp.cy+10} L${sp.cx} ${sp.cy-len} L${sp.cx+w} ${sp.cy+10} Z" fill="${col}"/></g><circle cx="${sp.cx}" cy="${sp.cy}" r="8" fill="${col}"/><circle cx="${sp.cx}" cy="${sp.cy}" r="3.5" fill="#0f1316"/>`;
+const pkLine=(sp,r1,r2)=>sp.boost?`<g class="pkm" opacity="0"><line x1="${sp.cx}" y1="${sp.cy-r1}" x2="${sp.cx}" y2="${sp.cy-r2}" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`:'';
+const arcTrack=(sp,r,w,col='#2a343a',cap='round')=>`<path d="${ARC(r,sp.a0,sp.a1,sp.cx,sp.cy)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="${cap}"/>`;
+const arcVal=(sp,r,w,cap='round',extra='')=>`<path class="arc" d="${ARC(r,sp.a0,sp.a1,sp.cx,sp.cy)}" pathLength="100" stroke-dasharray="0 100" fill="none" stroke="${GC.n}" stroke-width="${w}" stroke-linecap="${cap}" ${extra}/>`;
+
+const svgTexts=(sp,o)=>`<text class="sl" x="100" y="${o.lab}" fill="${o.lc}" font-size="14" text-anchor="middle" font-family="Barlow Semi Condensed,Barlow,sans-serif">${sp.lab} · ${sp.u}</text><text class="sv" x="100" y="${o.val}" fill="${o.vc}" font-size="${o.fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="Barlow Semi Condensed,Barlow,sans-serif">--</text><text class="spk" x="100" y="${o.pk}" fill="${o.lc}" font-size="12" text-anchor="middle" font-family="Barlow Semi Condensed,Barlow,sans-serif"></text>`;
+const GSTYLES={
+  klasik:{name:'Klasik',a0:-135,a1:135,svg:sp=>arcTrack(sp,84,15)+arcVal(sp,84,15)+pkLine(sp,74,96)},
+  analog:{name:'Jarum analog',a0:-135,a1:135,svg:sp=>`<circle cx="100" cy="100" r="96" fill="#12181b" stroke="#2f3a40" stroke-width="2"/>`+redZone(sp,88,7,.6)+dialTicks(sp,92,80,86,64,'#c9d3d7','#9fb0b7',16)+pkLine(sp,78,94)+needle(sp,82,'#ff9a1f')+svgTexts(sp,{lab:128,val:156,pk:178,fs:30,lc:'#8a979e',vc:'#e8eef0'})},
+  sport:{name:'Sport',a0:-120,a1:120,svg:sp=>arcTrack(sp,80,22,'#20292e','butt')+redZone(sp,80,22,.3)+arcVal(sp,80,22,'butt')+dialTicks(sp,96,90,93,56,'#8a979e','#8a979e',13).replace(/<text[^>]*>[^<]*<\/text>/g,'')+pkLine(sp,66,96)+`<g class="needle"><line x1="100" y1="${100-50}" x2="100" y2="${100-98}" stroke="#ff9a1f" stroke-width="4" stroke-linecap="round"/></g>`},
+  led:{name:'LED segmen',a0:-135,a1:135,svg:sp=>{let s='';const N=30;for(let i=0;i<N;i++){const fr=(i+.5)/N,a=sp.a0+fr*(sp.a1-sp.a0),z=fr>=sp.warnF?'r':fr>=sp.warnF*0.9?'a':'n';
+      s+=`<rect class="seg" data-z="${z}" x="96" y="6" width="8" height="20" rx="2.5" fill="#263036" transform="rotate(${a.toFixed(2)} 100 100)"/>`}return s+pkLine(sp,70,98)}},
+  digital:{name:'Digital',bar:{x:20,y:166,w:160,h:12},svg:sp=>`<rect x="20" y="166" width="160" height="12" rx="6" fill="#2a343a"/><rect class="barH" x="20" y="166" width="0" height="12" rx="6" fill="${GC.n}"/>`+
+      (sp.warnF<1?`<rect x="${20+160*sp.warnF}" y="160" width="2" height="24" fill="${GC.r}"/>`:'')+(sp.boost?`<g class="pkm" opacity="0"><rect x="19" y="158" width="3" height="28" fill="#fff"/></g>`:'')},
+  barh:{name:'Bar horizontal',bar:{x:14,y:120,w:172,h:30},svg:sp=>{let s=`<rect x="14" y="120" width="172" height="30" rx="6" fill="#2a343a"/><rect class="barH" x="14" y="120" width="0" height="30" rx="6" fill="${GC.n}"/>`;
+      if(sp.warnF<1)s+=`<rect x="${14+172*sp.warnF}" y="120" width="${172*(1-sp.warnF)}" height="30" fill="${GC.r}" opacity=".18"/>`;
+      for(const x of niceTicks(sp.dmin,sp.dmax).v){const X=(14+172*df(sp,x)).toFixed(1);s+=`<line x1="${X}" y1="154" x2="${X}" y2="164" stroke="#8a979e" stroke-width="2"/><text x="${X}" y="180" fill="#8a979e" font-size="15" text-anchor="middle" font-family="Barlow Semi Condensed,sans-serif">${labTxt(sp,x)}</text>`}
+      return s+(sp.boost?`<g class="pkm" opacity="0"><rect x="13" y="114" width="3" height="42" fill="#fff"/></g>`:'')}},
+  barv:{name:'Bar vertikal',vbar:{x:22,y:16,w:40,h:168},svg:sp=>{let s=`<rect x="22" y="16" width="40" height="168" rx="8" fill="#2a343a"/><rect class="barV" x="22" y="184" width="40" height="0" rx="8" fill="${GC.n}"/>`;
+      if(sp.warnF<1)s+=`<rect x="22" y="16" width="40" height="${168*(1-sp.warnF)}" rx="8" fill="${GC.r}" opacity=".18"/>`;
+      for(const x of niceTicks(sp.dmin,sp.dmax).v){const Y=(184-168*df(sp,x)).toFixed(1);s+=`<line x1="66" y1="${Y}" x2="76" y2="${Y}" stroke="#8a979e" stroke-width="2"/><text x="80" y="${Y}" fill="#8a979e" font-size="15" dominant-baseline="central" font-family="Barlow Semi Condensed,sans-serif">${labTxt(sp,x)}</text>`}
+      return s+(sp.boost?`<g class="pkm" opacity="0"><rect x="16" y="183" width="52" height="3" fill="#fff"/></g>`:'')}},
+  semi:{name:'Setengah lingkaran',a0:-90,a1:90,cy:128,svg:sp=>arcTrack(sp,86,18,'#2a343a','butt')+redZone(sp,86,18,.25)+arcVal(sp,86,18,'butt')+pkLine(sp,74,100)+
+      `<text x="14" y="146" fill="#8a979e" font-size="15" text-anchor="middle" font-family="Barlow Semi Condensed,sans-serif">${labTxt(sp,sp.dmin)}</text><text x="186" y="146" fill="#8a979e" font-size="15" text-anchor="middle" font-family="Barlow Semi Condensed,sans-serif">${labTxt(sp,sp.dmax)}</text>`},
+  neon:{name:'Cincin neon',a0:0,a1:360,svg:sp=>`<defs><filter id="glow-${sp.k}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`+
+      `<circle cx="100" cy="100" r="82" fill="none" stroke="#1f282d" stroke-width="10"/><circle cx="100" cy="100" r="66" fill="none" stroke="#1a2226" stroke-width="1.5"/>`+arcVal(sp,82,10,'round',`filter="url(#glow-${sp.k})"`)+pkLine(sp,70,94)},
+  retro:{name:'Retro',a0:-135,a1:135,svg:sp=>`<circle cx="100" cy="100" r="97" fill="#b9a77c"/><circle cx="100" cy="100" r="91" fill="#efe4c8"/>`+redZone(sp,84,8,.75)+dialTicks(sp,88,76,82,62,'#2a2418','#2a2418',17)+
+      `<rect x="70" y="140" width="60" height="26" rx="4" fill="#2a2418"/>`+(sp.boost?`<g class="pkm" opacity="0"><line x1="100" y1="${100-74}" x2="100" y2="${100-90}" stroke="#c0392b" stroke-width="4"/></g>`:'')+needle(sp,80,'#c0392b')+svgTexts(sp,{lab:124,val:154,pk:181,fs:20,lc:'#5a4d32',vc:'#efe4c8'})},
+};
+const GKEYS=Object.keys(GSTYLES);
+function gspec(g,style){const st=GSTYLES[style];let dmin=g.min,dmax=g.max,u=g.u,w=g.w&&g.w();
+  if(g.boost){u=cfg.ubo;dmin=conv(g.min,u);dmax=conv(g.max,u);w=cfg.tboost}
+  return{k:g.k,boost:!!g.boost,lab:g.lab,u,dmin,dmax,warnF:Math.min(1,Math.max(0,(w-g.min)/(g.max-g.min))),a0:st.a0??0,a1:st.a1??0,cx:100,cy:st.cy??100}}
+function gaugeHTML(g,style,idp){const sp=gspec(g,style);sp.k=idp+g.k;
+  return`<div class="g s-${style}" id="${idp}g-${g.k}" data-k="${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">${GSTYLES[style].svg(sp)}</svg>
+  <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u">${sp.u}</div><div class="pk"></div></div></div>`}
+function gaugeRefs(el,g,style){const st=GSTYLES[style],sp=gspec(g,style);
+  return{el,sp,st,arcs:[...el.querySelectorAll('.arc')],needle:el.querySelector('.needle'),segs:[...el.querySelectorAll('.seg')],barH:el.querySelector('.barH'),barV:el.querySelector('.barV'),
+    pkm:el.querySelector('.pkm'),val:el.querySelector('.sv')||el.querySelector('.val'),u:el.querySelector('.sv')?null:el.querySelector('.u'),pk:el.querySelector('.spk')||el.querySelector('.pk')}}
+function paintGauge(e,f,col,pf,showPk){const sp=e.sp,st=e.st;
+  for(const a of e.arcs){setA(a,'stroke-dasharray',`${(100*f).toFixed(2)} 100`);setA(a,'stroke',col)}
+  if(e.needle)setA(e.needle,'transform',`rotate(${(sp.a0+f*(sp.a1-sp.a0)).toFixed(2)} ${sp.cx} ${sp.cy})`);
+  if(e.segs.length){const n=Math.round(f*e.segs.length);e.segs.forEach((s,i)=>{const c=i<n?GC[s.dataset.z]:'#263036';if(s._c!==c){s.setAttribute('fill',c);s._c=c}})}
+  if(e.barH){setA(e.barH,'width',(st.bar.w*f).toFixed(2));setA(e.barH,'fill',col)}
+  if(e.barV){const h=st.vbar.h*f;setA(e.barV,'height',h.toFixed(2));setA(e.barV,'y',(st.vbar.y+st.vbar.h-h).toFixed(2));setA(e.barV,'fill',col)}
+  if(e.pkm){setA(e.pkm,'opacity',showPk?'1':'0');
+    const tr=st.bar?`translate(${(st.bar.w*pf).toFixed(2)} 0)`:st.vbar?`translate(0 ${(-st.vbar.h*pf).toFixed(2)})`:`rotate(${(sp.a0+pf*(sp.a1-sp.a0)).toFixed(2)} ${sp.cx} ${sp.cy})`;
+    setA(e.pkm,'transform',tr)}}
+let GEL={};
+function buildGauges(){const style=GSTYLES[cfg.gstyle]?cfg.gstyle:'klasik';
+  $('gauges').innerHTML=G.map(g=>gaugeHTML(g,style,'')).join('');
+  GEL={};for(const g of G)GEL[g.k]=gaugeRefs($('g-'+g.k),g,style);
+  const gl=$('gstyleLbl');if(gl)gl.textContent=GSTYLES[style].name;
+  const pick=$('gpick');if(pick){pick.innerHTML=GKEYS.map(k=>`<button class="gopt" data-gs="${k}" aria-pressed="${k===style}"><div class="gprev">${gaugeHTML(G[0],k,'pv-'+k+'-')}</div><span>${GSTYLES[k].name}</span></button>`).join('');
+    for(const k of GKEYS){const el=$('pv-'+k+'-g-boost');const e=gaugeRefs(el,G[0],k);const f=.62,v=G[0].min+f*(G[0].max-G[0].min);
+      paintGauge(e,f,GC.n,.74,true);e.val.textContent=fp(v,cfg.ubo);e.pk.textContent=''}}}
+$('gauges').addEventListener('dblclick',e=>{if(e.target.closest('[data-k=boost]'))peak=0});
+let lastTap=0;$('gauges').addEventListener('touchend',e=>{if(!e.target.closest('[data-k=boost]'))return;const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
 const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['thr','Throttle','%',0,0x11],
   ['rail','Fuel rail','MPa',1,0x23],['egr','EGR','%',0,0x2C],['oil','Suhu oli','°C',0,0x5C],['amb','Suhu luar','°C',0,0x46],
   ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,0x5E],['baro','Barometer','kPa',0,0x33]];
@@ -554,21 +639,20 @@ function smooth(k,target,dt){
   SM[k]+=(target-SM[k])*(1-Math.exp(-dt/(TAU[k]||.3)));
   if(Math.abs(target-SM[k])<1e-4)SM[k]=target;
   return SM[k]}
-const setT=(el,t)=>{if(el.textContent!==t)el.textContent=t};
+const setT=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t};
 const setA=(el,a,v)=>{if(el.getAttribute(a)!==v)el.setAttribute(a,v)};
-const GEL={};for(const g of G){const el=$('g-'+g.k);GEL[g.k]={arc:el.querySelector('.arc'),val:el.querySelector('.val'),u:el.querySelector('.u'),pk:el.querySelector('.pk'),pl:el.querySelector('.peak')}}
 const TEL={};for(const x of T){const el=$('t-'+x[0]);TEL[x[0]]={el,v:el.querySelector('.v')}}
 function drawLive(dt){
   const live=obdLive(),S=sup();
-  for(const g of G){const e=GEL[g.k];let raw=live?(g.boost?boost():V[g.k]):null;if(raw===undefined)raw=null;
+  for(const g of G){const e=GEL[g.k];if(!e)continue;let raw=live?(g.boost?boost():V[g.k]):null;if(raw===undefined)raw=null;
     const val=smooth(g.k,raw,dt);
     let u=g.u,d=g.d,w=g.w&&g.w();if(g.boost){u=cfg.ubo;d=dec(u);w=cfg.tboost}
     const f=val==null?0:Math.min(1,Math.max(0,(val-g.min)/(g.max-g.min)));
-    const col=val==null?'#55636b':val>=w?'var(--rd)':val>=w*0.9?'var(--am)':'var(--cy)';
-    setA(e.arc,'stroke-dasharray',`${(75*f).toFixed(2)} 100`);setA(e.arc,'stroke',col);
+    const col=val==null?GC.off:val>=w?GC.r:val>=w*0.9?GC.a:GC.n;
+    const sh=g.boost&&live&&peak>5;const pv=g.boost?smooth('peak',sh?peak:null,dt):null;const pf=pv==null?0:Math.min(1,Math.max(0,(pv-g.min)/(g.max-g.min)));
+    paintGauge(e,f,col,pf,sh);
     setT(e.val,val==null?'--':g.boost?fp(val,u):g.k==='rpm'?String(Math.round(val/10)*10):val.toFixed(d));setT(e.u,u);
-    if(g.boost){const sh=live&&peak>5;const pv=smooth('peak',sh?peak:null,dt);const pf=pv==null?0:Math.min(1,Math.max(0,(pv-g.min)/(g.max-g.min)));
-      setA(e.pl,'opacity',sh?'1':'0');setA(e.pl,'transform',`rotate(${(-135+270*pf).toFixed(2)} 100 100)`);setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}}
+    if(g.boost)setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}
   for(const x of T){const t=TEL[x[0]];t.el.hidden=S.size>0&&!S.has(x[4]);
     const val=smooth(x[0],live?V[x[0]]:null,dt);setT(t.v,val!=null?val.toFixed(x[3]):'--');
     t.el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
@@ -684,7 +768,13 @@ $('pin').oninput=e=>{cfg.pin=e.target.value.replace(/\D/g,'').slice(0,4);save()}
 $('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}">Saluran ${i+1}</label><input type="text" id="nm${i}" value="${esc(n)}"></div>`).join('');
 cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
 
+// gaya gauge
+$('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
+$('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
+let gRebuild=0;const rebuildSoon=()=>{clearTimeout(gRebuild);gRebuild=setTimeout(buildGauges,300)};
+['ubo','tcool','tiat','tboost'].forEach(id=>$(id).addEventListener('input',rebuildSoon));$('ubo').addEventListener('change',rebuildSoon);
 // mulai
+buildGauges();
 if(demo)enterDemo();else TPMSD.restore();
 render();
 requestAnimationFrame(frame);
