@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0e10">
+<title>Hilux Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: instrumen kendaraan malam hari, tenang, presisi.
+   IDEA: layar head-unit di dasbor Hilux yang berbicara langsung ke adapter OBD dan hub ESP32 lewat Bluetooth.
+   PICTURE: gauge busur (boost, suhu air, intake, RPM) dan tampak atas truk dengan 4 ban.
+   COLOUR and TYPE: arang #0f1316, cyan #3fd0e0, oranye #ff9a1f, merah peringatan; Barlow Semi Condensed untuk angka.
+   LAYOUT: bar status, peringatan, gauge + tile kiri, ban + aux kanan; tab bawah; tumpuk di bawah 900px. */
+:root{color-scheme:dark;--bg:#0f1316;--panel:#171d21;--panel2:#1e262b;--line:#2a343a;--ink:#e8eef0;--dim:#8a979e;--cy:#3fd0e0;--or:#ff9a1f;--rd:#ff4d4d;--gr:#3ddc84;--am:#ffbf3c}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.num{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:#0b0e10;position:sticky;top:0;z-index:5}
+header h1{font:700 22px/1 "Barlow Semi Condensed",sans-serif;margin:0}
+.mode{font-size:13px;color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);border:0}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.scen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px max(3vw,14px);background:#0b0e10;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
+.scen[hidden]{display:none}
+.scen button{min-height:36px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.scen button[aria-pressed=true]{background:var(--cy);color:#04222a;border-color:var(--cy);font-weight:600}
+main{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px)}
+.view{display:none}.view.on{display:block}
+.warn{background:var(--rd);color:#fff;border-radius:14px;padding:10px 14px;margin-bottom:14px;font-weight:600;display:none}
+.warn.on{display:block}.warn div::before{content:"⚠ "}
+.info{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:15px}
+.info[hidden]{display:none}
+.info b{color:var(--cy)}
+.dash{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+.gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g{position:relative;background:var(--panel);border-radius:20px;aspect-ratio:1/0.92;user-select:none;-webkit-user-select:none}
+.g svg{position:absolute;inset:6% 8% 0;width:84%;height:94%}
+.g .t{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding-top:6%}
+.g .lab{font-size:14px;color:var(--dim)}
+.g .val{font-size:clamp(32px,3.4vw,50px);font-weight:700;line-height:1}
+.g .u{font-size:13px;color:var(--dim)}
+.g .pk{font-size:13px;color:var(--dim);min-height:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
+.tile{background:var(--panel);border-radius:14px;padding:10px 12px}
+.tile.al{background:color-mix(in srgb,var(--rd) 35%,var(--panel))}
+.tile .lab{font-size:13px;color:var(--dim)}
+.tile .val{font-size:28px;font-weight:600;line-height:1.1}
+.tile .val small{font-size:13px;color:var(--dim);font-family:Barlow,system-ui,sans-serif;margin-left:4px}
+.card{background:var(--panel);border-radius:20px;padding:14px}
+.card h2{font-size:17px;margin:0 0 10px}
+.side{display:grid;gap:14px;align-content:start}
+.note{font-size:13px;color:var(--dim)}
+.minitires{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tc{border:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:16px;text-align:center;padding:8px 6px;--c:var(--gr)}
+.tc .pos{font-size:13px;color:var(--dim)}
+.tc .p{font-size:28px;font-weight:700;line-height:1.05}
+.tc .meta{font-size:13px;color:var(--dim)}
+.auxgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ab{min-height:64px;border:0;border-radius:16px;background:var(--panel2);display:grid;place-items:center;padding:8px;font-size:14px;font-weight:600;line-height:1.2}
+.ab .ic{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;margin-bottom:4px}
+.ab.on{background:var(--or);color:#1d1200}.ab.on .ic{background:currentColor;box-shadow:0 0 12px #ffcf8a}
+.ab:disabled{opacity:.45;cursor:not-allowed}
+.truckwrap{display:grid;grid-template-columns:minmax(0,170px) 170px minmax(0,170px);justify-content:center;gap:20px 28px;align-items:center}
+.col{display:grid;gap:110px}
+.truck{height:430px;border:3px solid #55636b;border-radius:40px;position:relative}
+.truck::before{content:"";position:absolute;left:16px;right:16px;top:74px;height:42px;border-radius:10px;background:color-mix(in srgb,var(--cy) 28%,transparent)}
+.truck::after{content:"";position:absolute;left:8px;right:8px;top:212px;height:3px;background:#55636b}
+.bed{position:absolute;left:14px;right:14px;top:230px;bottom:14px;border:2px solid #3c474e;border-radius:8px}
+.tc.big{padding:14px 8px;cursor:pointer;width:100%;color:inherit}
+.tc.big .p{font-size:40px}
+.spare{display:flex;justify-content:center;margin-top:22px}
+.spare .tc{width:170px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+.btn{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-weight:600}
+.btn.pri{background:var(--cy);color:#04222a;border-color:var(--cy)}
+.btn.red{background:var(--rd);border-color:var(--rd);color:#fff}
+.btn:disabled{opacity:.45}
+.sheet{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:20;padding:16px}
+.sheet.on{display:grid}
+.sheet .box{background:var(--panel);border-radius:20px;width:min(520px,100%);max-height:85vh;overflow:auto;padding:18px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 4px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.sens{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 4px;display:flex;justify-content:space-between;gap:10px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
+.tag{font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--or) 30%,transparent)}
+.auxbig{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ach{background:var(--panel);border-radius:18px;padding:12px;display:grid;gap:10px}
+.ach .ab{min-height:110px;font-size:17px}
+.ach .ab .ic{width:26px;height:26px}
+.st{display:flex;gap:10px;font-size:13px;color:var(--dim)}
+.pill{font-weight:700}.pill.on{color:var(--or)}
+.auxtop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.term{background:#0a0d0f;border-radius:12px;padding:10px;height:220px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre-wrap;color:#b7e9ef}
+.inrow{display:flex;gap:8px;margin-top:8px}
+input[type=text],input[type=number],select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#0e1215;padding:6px 10px;width:100%}
+.field{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border:0}
+.sw{width:46px;height:26px;border-radius:99px;border:0;background:#3a454c;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked=true]{background:var(--or)}.sw[aria-checked=true]::after{left:23px}
+.pids{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;font-size:14px}
+.pids .y::before{content:"✓ ";color:var(--gr)}.pids .n{color:var(--dim)}.pids .n::before{content:"✕ "}
+.conn{display:grid;gap:10px}
+.conn .row{border:0;padding:0;flex-wrap:wrap}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:#0b0e10ee;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{background:none;border:0;min-height:64px;font-size:13px;font-weight:600;color:var(--dim);display:grid;place-items:center;gap:2px;padding:6px 2px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-selected=true]{color:var(--or)}
+@media(min-width:1100px){.gauges{grid-template-columns:repeat(4,minmax(0,1fr))}.g .val{font-size:clamp(30px,2.6vw,40px)}.g .lab,.g .pk{font-size:13px}}
+@media(max-width:900px){.dash,.two{grid-template-columns:minmax(0,1fr)}.auxbig{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.truckwrap{grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr);gap:12px}.truck{height:340px}.col{gap:70px}.tc.big .p{font-size:30px}.g .val{font-size:34px}.chips{margin-inline-start:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hilux Monitor</h1>
+  <span class="mode" id="modeLbl"></span>
+  <div class="chips" id="chips"></div>
+</header>
+<div class="scen" id="scen" role="group" aria-label="Skenario simulasi">
+  <span>Skenario demo:</span>
+  <button data-s="idle">Mesin idle</button>
+  <button data-s="kota" aria-pressed="true">Jalan kota</button>
+  <button data-s="tol">Tol 100 km/j</button>
+  <button data-s="tanjakan">Tanjakan berat</button>
+  <button data-s="overheat">Overheat</button>
+  <button data-s="mati">Mesin mati</button>
+</div>
+
+<main>
+  <div class="info" id="btinfo" hidden></div>
+  <div class="warn" id="warn" role="alert"></div>
+
+  <section class="view on" id="v-dash">
+    <div class="dash">
+      <div>
+        <div class="gauges" id="gauges"></div>
+        <div class="tiles" id="tiles"></div>
+        <p class="note">Ketuk dua kali gauge Boost untuk mereset nilai puncak. Tanda “--” berarti ECU tidak mengirim data itu.</p>
+      </div>
+      <div class="side">
+        <div class="card"><h2>Tekanan ban</h2><div class="minitires" id="minitires"></div></div>
+        <div class="card"><h2>Auxbeam</h2><div class="auxgrid" id="miniaux"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-ban">
+    <div class="truckwrap">
+      <div class="col" id="colL"></div>
+      <div class="truck"><div class="bed"></div></div>
+      <div class="col" id="colR"></div>
+    </div>
+    <div class="spare" id="spare"></div>
+    <p class="note" style="text-align:center">Ketuk ban untuk memasangkan sensor. Data sensor diteruskan oleh Hilux Hub (ESP32).</p>
+    <div class="acts demoOnly">
+      <button class="btn" id="leak">Simulasikan ban belakang kiri bocor</button>
+      <button class="btn" id="pump">Pompa semua ban</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-aux">
+    <div class="auxtop">
+      <span class="chip" id="auxchip"></span>
+      <button class="btn red" id="alloff">Semua mati</button>
+    </div>
+    <div class="auxbig" id="auxbig"></div>
+    <p class="note">Ketuk tombol untuk menyalakan atau mematikan aksesori. Status tombol adalah kondisi lampu yang sebenarnya, dibaca oleh hub.</p>
+  </section>
+
+  <section class="view" id="v-diag">
+    <div class="two">
+      <div class="card">
+        <h2>Kode kerusakan (DTC)</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn pri" id="readdtc">Baca kode kerusakan</button>
+          <button class="btn red" id="cleardtc">Hapus kode</button>
+        </div>
+        <div id="dtcout" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <h2>Adapter &amp; ECU</h2>
+        <div class="row"><span>Adapter</span><span class="mono" id="iAdapter">-</span></div>
+        <div class="row"><span>Protokol</span><span class="mono" id="iProto">-</span></div>
+        <div class="row"><span>Barometer referensi</span><span class="mono" id="iBaro">-</span></div>
+        <div class="row"><span>Kecepatan data</span><span class="mono" id="iRate">-</span></div>
+      </div>
+      <div class="card">
+        <h2>Terminal ELM327</h2>
+        <div class="term" id="term">Coba: ATRV, ATI, 010C, 0105, 010B, 0100, 03</div>
+        <form class="inrow" id="termf"><input type="text" id="cmd" placeholder="mis. 010C" autocomplete="off" autocapitalize="characters" aria-label="Perintah"><button class="btn pri">Kirim</button></form>
+      </div>
+      <div class="card">
+        <h2>PID yang didukung ECU</h2>
+        <div class="pids" id="pids"></div>
+        <h2 style="margin-top:16px">Log</h2>
+        <div class="term" id="log" style="height:160px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-set">
+    <div class="two">
+      <div class="card conn">
+        <h2>Koneksi Bluetooth</h2>
+        <div class="row"><span>Adapter OBD: <b id="obdSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="obdBtn">Hubungkan OBD</button><button class="btn" id="obdOff">Putuskan</button></span></div>
+        <div class="row"><span>Hilux Hub (Aux + TPMS): <b id="hubSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="hubBtn">Hubungkan Hub</button><button class="btn" id="hubOff">Putuskan</button></span></div>
+        <div class="row"><span>Mode demo (data simulasi)</span><button class="sw" role="switch" aria-checked="false" id="demoSw" aria-label="Mode demo"></button></div>
+        <p class="note">Setiap kali halaman dibuka, ketuk “Hubungkan” sekali untuk tiap perangkat. Begitulah aturan keamanan Bluetooth di browser.</p>
+      </div>
+      <div class="card">
+        <h2>Satuan &amp; suara</h2>
+        <div class="field"><label for="ubo">Satuan boost</label><select id="ubo"><option>bar</option><option>psi</option><option>kPa</option></select></div>
+        <div class="field"><label for="uti">Satuan tekanan ban</label><select id="uti"><option>psi</option><option>bar</option><option>kPa</option></select></div>
+        <div class="field"><span>Bunyi saat ada peringatan</span><button class="sw" role="switch" aria-checked="true" id="snd" aria-label="Bunyi peringatan"></button></div>
+        <div class="field"><label for="pin">PIN Hub (4 digit)</label><input type="text" id="pin" inputmode="numeric" maxlength="4"></div>
+      </div>
+      <div class="card">
+        <h2>Batas peringatan</h2>
+        <div class="field"><label for="tcool">Suhu air ≥ (°C)</label><input type="number" id="tcool"></div>
+        <div class="field"><label for="tiat">Suhu intake ≥ (°C)</label><input type="number" id="tiat"></div>
+        <div class="field"><label for="tboost">Boost ≥ (kPa)</label><input type="number" id="tboost"></div>
+        <div class="field"><label for="tvolt">Tegangan &lt; (V, mesin hidup)</label><input type="number" step="0.1" id="tvolt"></div>
+        <div class="field"><label for="tlow">Ban kurang angin &lt; (kPa)</label><input type="number" id="tlow"></div>
+        <div class="field"><label for="thigh">Ban terlalu tinggi &gt; (kPa)</label><input type="number" id="thigh"></div>
+        <div class="field"><label for="ttemp">Ban panas &gt; (°C)</label><input type="number" id="ttemp"></div>
+      </div>
+      <div class="card">
+        <h2>Nama saluran Auxbeam</h2>
+        <div id="names"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shtitle">
+  <div class="box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="shtitle" style="margin:0;font-size:19px"></h2><button class="btn" id="shclose">Tutup</button></div>
+    <p class="note">Pasang (atau lepas lalu pasang lagi) sensor pada pentil ban ini. Sensor yang baru aktif muncul paling atas.</p>
+    <div id="shlist"></div>
+    <button class="btn red" id="unassign" style="margin-top:10px">Lepas sensor dari posisi ini</button>
+  </div>
+</div>
+
+<nav class="tabs" role="tablist" id="tabs"></nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const setH=(el,h)=>{if(el._h!==h){el.innerHTML=h;el._h=h}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const POS={FL:'Depan Kiri',FR:'Depan Kanan',RL:'Belakang Kiri',RR:'Belakang Kanan',SP:'Ban Serep'};
+
+// ---------- pengaturan ----------
+const cfg={ubo:'bar',uti:'psi',snd:true,pin:'1234',tcool:105,tiat:65,tboost:160,tvolt:12.8,tlow:200,thigh:310,ttemp:75,
+  names:['Light Bar','Fog Lamp','Spot Kiri','Spot Kanan','Rock Light','Kompresor'],assign:{FL:null,FR:null,RL:null,RR:null,SP:null}};
+try{const s=JSON.parse(localStorage.getItem('hilux.cfg')||'{}');Object.assign(cfg,s);cfg.assign=Object.assign({FL:null,FR:null,RL:null,RR:null,SP:null},s.assign||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('hilux.cfg',JSON.stringify(cfg))}catch(e){}};
+const conv=(k,u)=>u==='bar'?k/100:u==='psi'?k*0.145038:k;
+const dec=u=>u==='bar'?2:u==='psi'?1:0;
+const fp=(k,u)=>k==null||!isFinite(k)?'--':conv(k,u).toFixed(dec(u));
+
+// ---------- state bersama ----------
+const hasBT=!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
+let demo=!hasBT||window.self!==window.top;
+const V={};            // nilai OBD terkini (key → angka)
+let peak=0;
+const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
+const aux={out:[false,false,false,false,false,false]};
+const logLines=[];
+function log(s){const t=new Date().toTimeString().slice(0,8);logLines.push(t+'  '+s);if(logLines.length>200)logLines.shift();const el=$('log');if(el){el.textContent=logLines.slice(-60).join('\n');el.scrollTop=el.scrollHeight}}
+const boost=()=>V.map!=null?V.map-(V.baro??101.3):null;
+
+// ---------- parser ELM327 ----------
+const ELM={
+  lines:r=>r.replace(/>/g,'').split(/[\r\n]+/).map(l=>l.replace(/\s/g,'').toUpperCase()).filter(Boolean),
+  flat:r=>r.replace(/>/g,'').split(/[\r\n]+/).map(l=>l.trim()).filter(Boolean).join(' | '),
+  hex(s){if(!s||s.length%2||!/^[0-9A-F]+$/.test(s))return null;const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return o},
+  mode01(r,pid,n){const pre='41'+h2(pid);for(const l of ELM.lines(r)){if(!l.startsWith(pre))continue;const b=ELM.hex(l.slice(4));if(b&&b.length>=n)return b.slice(0,n)}return null},
+  supported(r,base){const pre='41'+h2(base),out=new Set();for(const l of ELM.lines(r)){if(!l.startsWith(pre))continue;const b=ELM.hex(l.slice(4));if(!b||b.length<4)continue;
+    for(let i=0;i<4;i++)for(let bit=0;bit<8;bit++)if(b[i]&(0x80>>bit)){const p=base+i*8+bit+1;if(p<=255)out.add(p)}}return out},
+  dtcs(r){let hx='';for(const l of ELM.lines(r)){if(l.includes('NODATA')||l.includes('SEARCHING'))continue;const c=l.indexOf(':');if(c>=0)hx+=l.slice(c+1);else if(l.length>3)hx+=l}
+    const b=ELM.hex(hx);if(!b)return[];const codes=[];let i=0;
+    while(i<b.length){if(b[i]===0x43&&i+1<b.length){const n=b[i+1];i+=2;for(let k=0;k<n&&i+1<b.length;k++,i+=2){if(b[i]||b[i+1])codes.push('PCBU'[b[i]>>6]+((b[i]>>4)&3)+(b[i]&15).toString(16).toUpperCase()+(b[i+1]>>4).toString(16).toUpperCase()+(b[i+1]&15).toString(16).toUpperCase())}}else i++}
+    return[...new Set(codes)]}
+};
+function h2(n){return Math.max(0,Math.min(255,Math.round(n))).toString(16).toUpperCase().padStart(2,'0')}
+
+// key, jumlah byte, decoder, label
+const PIDS={
+  0x04:['load',1,b=>b[0]*100/255,'Beban mesin'],0x05:['cool',1,b=>b[0]-40,'Suhu air'],0x0B:['map',1,b=>b[0],'MAP (boost)'],
+  0x0C:['rpm',2,b=>(b[0]*256+b[1])/4,'RPM'],0x0D:['spd',1,b=>b[0],'Kecepatan'],0x0F:['iat',1,b=>b[0]-40,'Suhu intake'],
+  0x10:['maf',2,b=>(b[0]*256+b[1])/100,'MAF'],0x11:['thr',1,b=>b[0]*100/255,'Throttle'],0x23:['rail',2,b=>(b[0]*256+b[1])*10/1000,'Fuel rail'],
+  0x2C:['egr',1,b=>b[0]*100/255,'EGR'],0x2F:['fuel',1,b=>b[0]*100/255,'Level BBM'],0x33:['baro',1,b=>b[0],'Barometer'],
+  0x42:['volt',2,b=>(b[0]*256+b[1])/1000,'Tegangan'],0x46:['amb',1,b=>b[0]-40,'Suhu luar'],0x5C:['oil',1,b=>b[0]-40,'Suhu oli'],
+  0x5E:['rate',2,b=>(b[0]*256+b[1])/20,'Konsumsi BBM']};
+const FAST=[0x0C,0x0B,0x0D,0x04,0x11];
+const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E];
+
+// ---------- adapter OBD (ELM327 BLE) ----------
+const UART=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
+const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},queue:[],info:'',proto:'',rate:0,manual:false,
+  set(s){this.state=s;render()},
+  async connect(){
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UART});
+    this.dev=dev;this.manual=false;
+    dev.addEventListener('gattserverdisconnected',()=>this.onDisc());
+    await this.open();
+  },
+  async open(){
+    const g=++this.gen;
+    this.set('Menghubungkan…');
+    const srv=await this.dev.gatt.connect();
+    let svcs=[];for(const u of UART){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}
+    this.w=this.n=null;
+    for(const s of svcs){const cs=await s.getCharacteristics();
+      const n=cs.find(c=>c.properties.notify||c.properties.indicate),w=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+      if(n&&w){this.n=n;this.w=w;log('Service '+s.uuid.slice(4,8)+' dipakai');break}}
+    if(!this.n)throw new Error('Layanan UART adapter tidak ditemukan. Pastikan adapter tipe BLE.');
+    this.n.addEventListener('characteristicvaluechanged',e=>this.onData(e.target.value));
+    await this.n.startNotifications();
+    log('Terhubung ke '+(this.dev.name||'adapter'));
+    this.session(g);
+  },
+  onData(dv){this.buf+=new TextDecoder().decode(dv);const i=this.buf.indexOf('>');
+    if(i>=0){const r=this.buf.slice(0,i);this.buf=this.buf.slice(i+1);if(this.pend){const p=this.pend;this.pend=null;clearTimeout(p.t);p.res(r)}}},
+  async send(cmd,to=2000){
+    if(!this.w)throw new Error('Adapter tidak terhubung');
+    if(this.pend)throw new Error('Adapter sibuk');
+    this.buf='';
+    const p=new Promise((res,rej)=>{const t=setTimeout(()=>{if(this.pend&&this.pend.res===res){this.pend=null;rej(new Error('timeout'))}},to);this.pend={res,rej,t}});
+    const d=new TextEncoder().encode(cmd+'\r');
+    try{for(let i=0;i<d.length;i+=20)await writeChunk(this.w,d.slice(i,i+20))}
+    catch(e){if(this.pend){clearTimeout(this.pend.t);this.pend=null}throw e}
+    return p;
+  },
+  async q(pid){const d=PIDS[pid];const r=await this.send('01'+h2(pid),1500);const b=ELM.mode01(r,pid,d[1]);if(!b)throw new Error('no data');return d[2](b)},
+  request(cmd,to=5000){if(!this.live)return Promise.reject(new Error('Tunggu sampai OBD terhubung'));return new Promise((res,rej)=>this.queue.push({cmd,to,res,rej}))},
+  async session(g){
+    const alive=()=>g===this.gen&&this.w;
+    try{
+      this.set('Reset adapter…');
+      log('ATZ → '+ELM.flat(await this.send('ATZ',4000).catch(()=>'')));
+      await sleep(500);
+      for(const c of['ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0']){log(c+' → '+ELM.flat(await this.send(c)))}
+      this.info=ELM.flat(await this.send('ATI').catch(()=>''));
+      await this.ecu(g);
+      let cycle=0,empty=0,t0=Date.now(),cnt=0;
+      while(alive()){
+        while(this.queue.length){const j=this.queue.shift();try{j.res(await this.send(j.cmd,j.to))}catch(e){j.rej(e)}}
+        const list=(cycle%5===0?FAST.concat(SLOW):FAST).filter(p=>this.supported.has(p)&&!this.off.has(p));
+        let ok=0;
+        for(const pid of list){if(!alive())return;
+          try{const val=await this.q(pid);V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
+            if(pid===0x0B){const b=boost();if(b>peak)peak=b}}
+          catch(e){this.fails[pid]=(this.fails[pid]||0)+1;if(this.fails[pid]>=8){this.off.add(pid);log('PID '+h2(pid)+' dimatikan (tidak ada data)')}}}
+        if(!list.length)await sleep(500);else if(!ok)empty++;else empty=0;
+        if(empty>=3){for(const k in V)delete V[k];empty=0;this.live=false;await this.ecu(g)}
+        cycle++;const dt=(Date.now()-t0)/1000;if(dt>=2){this.rate=cnt/dt;t0=Date.now();cnt=0}
+        await sleep(10);
+      }
+    }catch(e){if(g!==this.gen)return;log('Sesi error: '+e.message);this.set('Error, mencoba ulang…');await sleep(4000);if(g===this.gen&&this.w)this.session(g)}
+  },
+  async ecu(g){
+    while(g===this.gen&&this.w){
+      this.live=false;this.set('Menghubungi ECU… (kunci kontak ON)');
+      const r=await this.send('0100',15000).catch(()=>'');
+      const all=ELM.supported(r,0);
+      if(all.size){let base=0x20;
+        while(all.has(base)&&base<0xE0){const more=ELM.supported(await this.send('01'+h2(base),3000).catch(()=>''),base);if(!more.size)break;more.forEach(x=>all.add(x));base+=0x20}
+        this.supported=all;this.off.clear();this.fails={};
+        this.proto=ELM.flat(await this.send('ATDP').catch(()=>''));
+        if(all.has(0x33)){try{V.baro=await this.q(0x33)}catch(e){}}
+        else{try{const rpm=await this.q(0x0C);if(rpm<100&&all.has(0x0B)){const m=await this.q(0x0B);if(m>60)V.baro=m}}catch(e){}}
+        log('ECU OK · '+this.proto+' · '+all.size+' PID');
+        this.live=true;this.set('Terhubung');return;
+      }
+      log('0100 → '+ELM.flat(r));this.set('ECU belum menjawab, mencoba lagi…');await sleep(4000);
+    }
+  },
+  onDisc(){this.gen++;this.live=false;this.w=this.n=null;if(this.pend){clearTimeout(this.pend.t);this.pend.rej(new Error('terputus'));this.pend=null}
+    this.queue.splice(0).forEach(j=>j.rej(new Error('terputus')));for(const k in V)delete V[k];log('Adapter OBD terputus');
+    if(this.manual||!this.dev){this.set('Belum terhubung');return}
+    this.set('Terputus, menyambung ulang…');this.retry()},
+  async retry(){for(let i=0;i<60&&!this.manual&&!this.w;i++){await sleep(5000);try{await this.open();return}catch(e){}}},
+  disconnect(){this.manual=true;if(this.dev&&this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
+};
+
+// ---------- Hilux Hub (ESP32: Auxbeam + penerus TPMS) ----------
+const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3d-6a11d0b0e001',CMD:'a0b10003-5a1e-4c2b-9c3d-6a11d0b0e001',TP:'a0b10004-5a1e-4c2b-9c3d-6a11d0b0e001',
+  dev:null,cmd:null,ok:false,manual:false,state:'Belum terhubung',chain:Promise.resolve(),
+  set(s){this.state=s;render()},
+  async connect(){const dev=await navigator.bluetooth.requestDevice({filters:[{services:[this.SVC]}],optionalServices:[this.SVC]});
+    this.dev=dev;this.manual=false;dev.addEventListener('gattserverdisconnected',()=>this.onDisc());await this.open()},
+  async open(){this.set('Menghubungkan…');
+    const s=await(await this.dev.gatt.connect()).getPrimaryService(this.SVC);
+    this.cmd=await s.getCharacteristic(this.CMD);
+    const st=await s.getCharacteristic(this.ST);
+    st.addEventListener('characteristicvaluechanged',e=>this.onState(e.target.value));
+    await st.startNotifications();
+    try{this.onState(await st.readValue())}catch(e){}
+    try{const tp=await s.getCharacteristic(this.TP);tp.addEventListener('characteristicvaluechanged',e=>this.onTpms(e.target.value));await tp.startNotifications();log('Hub: penerus TPMS aktif')}
+    catch(e){log('Hub: firmware tanpa TPMS (karakteristik A0B10004 tidak ada)')}
+    this.ok=true;this.set('Terhubung');log('Hub terhubung')},
+  onState(dv){if(dv.byteLength<1)return;const m=dv.getUint8(0);aux.out=aux.out.map((_,i)=>!!(m&(1<<i)));render()},
+  onTpms(dv){if(dv.byteLength<14)return;const fmt=dv.getUint8(0);let id='';for(let i=1;i<=6;i++)id+=h2(dv.getUint8(i));
+    const raw=dv.getUint8(11);
+    tires[id]={id,fmt:fmt===1?'ZEEPIN/TP630':fmt===2?'BR':'Format '+fmt,p:dv.getUint16(7,true)/10,t:dv.getInt16(9,true)/10,
+      b:fmt===2?null:raw,bv:fmt===2?raw/10:null,alarm:dv.getUint8(12)!==0,rssi:dv.getInt8(13),seen:Date.now()}},
+  send(op,ch,val){if(!this.cmd)return;const pin=(cfg.pin+'0000').slice(0,4);
+    const d=new Uint8Array([...new TextEncoder().encode(pin),op,ch,val]);
+    this.chain=this.chain.then(()=>this.cmd.writeValue(d)).catch(e=>log('Hub tulis gagal: '+e.message))},
+  onDisc(){this.ok=false;this.cmd=null;log('Hub terputus');if(this.manual||!this.dev){this.set('Belum terhubung');return}
+    this.set('Terputus, menyambung ulang…');(async()=>{for(let i=0;i<60&&!this.manual&&!this.ok;i++){await sleep(5000);try{await this.open();return}catch(e){}}})()},
+  disconnect(){this.manual=true;if(this.dev&&this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
+};
+
+// ---------- mode demo (simulasi) ----------
+const SC={idle:{rpm:760,spd:0,load:18,thr:0,boost:2,cool:86,iat:36,rail:32},kota:{rpm:1800,spd:40,load:42,thr:22,boost:55,cool:88,iat:38,rail:75,osc:1},
+  tol:{rpm:2150,spd:100,load:52,thr:30,boost:85,cool:90,iat:40,rail:110},tanjakan:{rpm:2900,spd:38,load:92,thr:78,boost:145,cool:99,iat:52,rail:170},
+  overheat:{rpm:1900,spd:30,load:60,thr:35,boost:70,cool:114,iat:48,rail:95},mati:null};
+let scen='kota',tt=0,leak=null,demoLive=false;
+const sim={rpm:0,spd:0,load:0,thr:0,boost:0,cool:62,iat:33,rail:0,egr:0,oil:70,amb:31,fuel:68,volt:12.4,maf:0,rate:0};
+const DEMO_T={'80EACA10CA8F':['FL',228],'81EACA20B41C':['FR',226],'82EACA30D977':['RL',232],'83EACA4011E2':['RR',231],'80EACA55AA03':['SP',240]};
+const DEMO_SUP=new Set([0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x23,0x2C,0x2F,0x33,0x42,0x46,0x5C]);
+let demoDtc=['P0299'];
+const ap=(a,b,k)=>a+(b-a)*k,nz=a=>(Math.random()-.5)*a;
+function enterDemo(){demo=true;demoLive=false;for(const k in V)delete V[k];
+  for(const[id,[pos,p]]of Object.entries(DEMO_T)){tires[id]={id,fmt:'ZEEPIN/TP630',p,base:p,t:31,b:90,alarm:false,rssi:-60,seen:Date.now()};if(!Object.values(cfg.assign).includes(id)&&!cfg.assign[pos])cfg.assign[pos]=id}
+  setTimeout(()=>{if(demo&&scen!=='mati')demoLive=true},1500);render()}
+function exitDemo(){demo=false;demoLive=false;for(const k in V)delete V[k];for(const id in DEMO_T){delete tires[id];for(const k in cfg.assign)if(cfg.assign[k]===id)cfg.assign[k]=null}peak=0;render()}
+function simStep(){tt+=0.2;const s=SC[scen];
+  if(!s){for(const k of['rpm','spd','load','thr','boost','rail','maf','rate'])sim[k]=ap(sim[k],0,.25);sim.volt=ap(sim.volt,12.4,.2)}
+  else{const o=s.osc?Math.sin(tt/3):0;
+    sim.rpm=ap(sim.rpm,s.rpm+o*350,.12)+nz(30);sim.spd=Math.max(0,ap(sim.spd,s.spd+o*10,.06));sim.load=ap(sim.load,s.load+o*12,.15)+nz(3);
+    sim.thr=Math.max(0,ap(sim.thr,s.thr+o*10,.2)+nz(2));sim.boost=ap(sim.boost,s.boost+o*25,.12)+nz(4);sim.cool=ap(sim.cool,s.cool,.012);
+    sim.iat=ap(sim.iat,s.iat,.02)+nz(.3);sim.rail=ap(sim.rail,s.rail+o*10,.15)+nz(2);sim.egr=Math.max(0,ap(sim.egr,s.load<50?28:6,.1));
+    sim.oil=ap(sim.oil,s.cool+4,.01);sim.volt=ap(sim.volt,14.1,.1)+nz(.04);sim.fuel=Math.max(0,sim.fuel-s.load*2e-5);
+    sim.maf=ap(sim.maf,s.load*1.4,.1);sim.rate=ap(sim.rate,s.load/12,.1)}
+  if(demoLive){Object.assign(V,{rpm:sim.rpm,spd:sim.spd,load:sim.load,thr:sim.thr,map:sim.boost+100,baro:100,cool:sim.cool,iat:sim.iat,rail:sim.rail,egr:sim.egr,oil:sim.oil,amb:sim.amb,fuel:sim.fuel,volt:sim.volt,maf:sim.maf,rate:sim.rate});
+    const b=boost();if(b>peak)peak=b}else for(const k in V)delete V[k];
+  for(const[id]of Object.entries(DEMO_T)){const x=tires[id];if(!x)continue;const pos=DEMO_T[id][0];
+    x.p=ap(x.p,leak===pos?150:x.base+(sim.spd/100)*6,leak===pos?.01:.02)+nz(.4);x.t=ap(x.t,31+sim.spd/9,.01);if(Math.random()<.25||leak===pos)x.seen=Date.now()}}
+
+// ---------- tampilan ----------
+const G=[{k:'boost',lab:'Boost',min:-20,max:200,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
+  {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
+$('gauges').innerHTML=G.map(g=>`<div class="g" id="g-${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">
+  <circle cx="100" cy="100" r="84" fill="none" stroke="#2a343a" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 100 100)"/>
+  <circle class="arc" cx="100" cy="100" r="84" fill="none" stroke="var(--cy)" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 100 100)" style="transition:stroke-dasharray .25s"/>
+  ${g.boost?'<line class="peak" x1="100" y1="6" x2="100" y2="28" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0"/>':''}</svg>
+  <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u"></div><div class="pk"></div></div></div>`).join('');
+$('g-boost').addEventListener('dblclick',()=>{peak=0});
+let lastTap=0;$('g-boost').addEventListener('touchend',()=>{const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
+const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['thr','Throttle','%',0,0x11],
+  ['rail','Fuel rail','MPa',1,0x23],['egr','EGR','%',0,0x2C],['oil','Suhu oli','°C',0,0x5C],['amb','Suhu luar','°C',0,0x46],
+  ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,0x5E],['baro','Barometer','kPa',0,0x33]];
+$('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab">${x[1]}</div><div class="val num">--<small>${x[2]}</small></div></div>`).join('');
+
+const sup=()=>demo?DEMO_SUP:OBD.supported;
+const obdLive=()=>demo?demoLive:OBD.live;
+const hubOk=()=>demo||HUB.ok;
+const tireAt=pos=>{const id=cfg.assign[pos];return id?tires[id]||null:null};
+const stale=x=>Date.now()-x.seen>600000;
+
+function tireHTML(pos,big){
+  const id=cfg.assign[pos],x=tireAt(pos);let c='#6b777e',meta=id?'menunggu sinyal':'belum dipasang';
+  if(x){const bad=x.alarm||x.p<cfg.tlow||x.p>cfg.thigh||(x.t!=null&&x.t>cfg.ttemp);c=stale(x)?'#6b777e':bad?'var(--rd)':'var(--gr)';
+    const ago=Math.round((Date.now()-x.seen)/1000),bat=x.b!=null?`baterai ${x.b}%`:x.bv!=null?`baterai ${x.bv.toFixed(1)} V`:'';
+    meta=big?`${Math.round(x.t)}°C · ${bat} · ${stale(x)?'data lama':ago<3?'baru saja':ago<120?ago+' dtk lalu':Math.round(ago/60)+' mnt lalu'}`:`${Math.round(x.t)}°C`}
+  const tag=big?'button':'div';
+  return `<${tag} class="tc${big?' big':''}" style="--c:${c}" ${big?`data-pos="${pos}" aria-label="Sensor ${POS[pos]}"`:''}><div class="pos">${big?POS[pos]:pos}</div><div class="p num">${x?fp(x.p,cfg.uti):'--'}</div><div class="meta">${cfg.uti} · ${meta}</div></${tag}>`}
+const auxBtn=i=>`<button class="ab ${aux.out[i]?'on':''}" data-ch="${i}" ${hubOk()?'':'disabled'}><span class="ic"></span>${esc(cfg.names[i])}</button>`;
+
+function warnings(){const w=[];
+  if(obdLive()){
+    if(V.cool>=cfg.tcool)w.push(`Suhu air radiator tinggi: ${Math.round(V.cool)}°C`);
+    if(V.iat>=cfg.tiat)w.push(`Suhu udara intake tinggi: ${Math.round(V.iat)}°C`);
+    const b=boost();if(b!=null&&b>=cfg.tboost)w.push(`Boost tinggi: ${fp(b,cfg.ubo)} ${cfg.ubo}`);
+    if(V.volt>5&&V.volt<cfg.tvolt&&(V.rpm||0)>500)w.push(`Tegangan pengisian rendah: ${V.volt.toFixed(1)} V`)}
+  for(const pos in POS){const x=tireAt(pos);if(!x||stale(x))continue;const p=`${fp(x.p,cfg.uti)} ${cfg.uti}`;
+    if(x.alarm)w.push(`Ban ${POS[pos]}: sensor alarm / tekanan hilang`);else if(x.p<cfg.tlow)w.push(`Ban ${POS[pos]} kurang angin: ${p}`);else if(x.p>cfg.thigh)w.push(`Ban ${POS[pos]} tekanan terlalu tinggi: ${p}`);
+    if(x.t!=null&&x.t>cfg.ttemp)w.push(`Ban ${POS[pos]} panas: ${Math.round(x.t)}°C`)}
+  return w}
+let hadWarn=false,actx=null;
+function beep(){if(!cfg.snd||!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}catch(e){}}
+
+function render(){
+  const live=obdLive(),S=sup();
+  for(const g of G){const el=$('g-'+g.k);let val=live?(g.boost?boost():V[g.k]):null;if(val===undefined)val=null;
+    let u=g.u,d=g.d,w=g.w&&g.w();if(g.boost){u=cfg.ubo;d=dec(u);w=cfg.tboost}
+    const f=val==null?0:Math.min(1,Math.max(0,(val-g.min)/(g.max-g.min)));
+    const col=val==null?'#55636b':val>=w?'var(--rd)':val>=w*0.9?'var(--am)':'var(--cy)';
+    const arc=el.querySelector('.arc');arc.setAttribute('stroke-dasharray',`${(75*f).toFixed(2)} 100`);arc.setAttribute('stroke',col);
+    el.querySelector('.val').textContent=val==null?'--':g.boost?fp(val,u):val.toFixed(d);el.querySelector('.u').textContent=u;
+    if(g.boost){const pl=el.querySelector('.peak'),pf=Math.min(1,Math.max(0,(peak-g.min)/(g.max-g.min)));const sh=live&&peak>5;
+      pl.setAttribute('opacity',sh?1:0);pl.setAttribute('transform',`rotate(${-135+270*pf} 100 100)`);el.querySelector('.pk').textContent=sh?`puncak ${fp(peak,u)}`:''}}
+  for(const x of T){const el=$('t-'+x[0]);el.hidden=S.size>0&&!S.has(x[4]);const val=V[x[0]];
+    el.querySelector('.val').innerHTML=`${live&&val!=null?val.toFixed(x[3]):'--'}<small>${x[2]}</small>`;
+    el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
+  setH($('minitires'),['FL','FR','RL','RR'].map(p=>tireHTML(p,false)).join(''));
+  setH($('colL'),tireHTML('FL',true)+tireHTML('RL',true));setH($('colR'),tireHTML('FR',true)+tireHTML('RR',true));setH($('spare'),tireHTML('SP',true));
+  setH($('miniaux'),cfg.names.map((n,i)=>auxBtn(i)).join(''));
+  setH($('auxbig'),cfg.names.map((n,i)=>`<div class="ach">${auxBtn(i)}<div class="st"><span class="pill ${aux.out[i]?'on':''}">${aux.out[i]?'ON':'OFF'}</span><span>Saluran ${i+1}</span></div></div>`).join(''));
+  const online=['FL','FR','RL','RR'].filter(p=>{const x=tireAt(p);return x&&!stale(x)}).length;
+  const oSt=demo?(demoLive?'OBD (demo)':scen==='mati'?'ECU diam':'OBD menghubungkan…'):(OBD.live?'OBD terhubung':OBD.dev?'OBD: '+OBD.state:'OBD belum terhubung');
+  setH($('chips'),`<button class="chip" data-go="set" style="--c:${live?'var(--gr)':'var(--am)'}">${esc(oSt)}</button>
+   <button class="chip" data-go="ban" style="--c:${online===4?'var(--gr)':online?'var(--am)':'#8a979e'}">${online}/4 ban</button>
+   <button class="chip" data-go="set" style="--c:${hubOk()?'var(--gr)':'#8a979e'}">${hubOk()?'Hub':'Hub off'}</button>`);
+  $('auxchip').textContent=demo?'Hub (demo)':HUB.ok?'Hilux Hub terhubung':'Hub belum terhubung';$('auxchip').style.setProperty('--c',hubOk()?'var(--gr)':'#8a979e');
+  $('modeLbl').textContent=demo?'Mode demo · data simulasi':'Data langsung dari kendaraan';
+  $('scen').hidden=!demo;document.querySelectorAll('.demoOnly').forEach(e=>e.hidden=!demo);
+  $('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
+  $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
+  $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
+  $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
+  setH($('pids'),Object.entries(PIDS).map(([p,d])=>`<span class="${S.has(+p)?'y':'n'}">${d[3]} <span class="note">01${h2(+p)}</span></span>`).join(''));
+  const w=warnings(),wb=$('warn');setH(wb,w.map(x=>`<div>${esc(x)}</div>`).join(''));wb.classList.toggle('on',w.length>0);
+  if(w.length&&!hadWarn)beep();hadWarn=w.length>0;
+}
+
+// info Bluetooth
+if(!hasBT){$('btinfo').hidden=false;$('btinfo').innerHTML='Browser ini tidak mendukung Bluetooth, jadi aplikasi berjalan dalam <b>mode demo</b>. Untuk data asli di iPad/iPhone, buka halaman ini di aplikasi <b>Bluefy – Web BLE Browser</b> (gratis di App Store).'}
+
+// ---------- interaksi ----------
+function toggleAux(i){if(demo){aux.out[i]=!aux.out[i];render();return}if(!HUB.ok)return;const on=!aux.out[i];aux.out[i]=on;HUB.send(1,i,on?1:0);render()}
+function act(e){const ab=e.target.closest('.ab[data-ch]');if(ab&&!ab.disabled){toggleAux(+ab.dataset.ch);return}
+  const tc=e.target.closest('.tc.big');if(tc)openSheet(tc.dataset.pos)}
+document.addEventListener('pointerdown',e=>{if(e.button===0&&e.target.closest('.ab[data-ch],.tc.big')){e.preventDefault();act(e)}});
+document.addEventListener('click',e=>{
+  if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch(_){}}
+  if(navigator.wakeLock&&!window._wl){navigator.wakeLock.request('screen').then(l=>{window._wl=l;l.addEventListener('release',()=>{window._wl=null})}).catch(()=>{})}
+  if(e.detail===0)act(e);
+  const go=e.target.closest('[data-go]');if(go)nav(go.dataset.go)});
+$('alloff').onclick=()=>{if(demo){aux.out=aux.out.map(()=>false);render()}else if(HUB.ok){HUB.send(2,0,0)}};
+$('leak').onclick=()=>{leak='RL'};
+$('pump').onclick=()=>{leak=null;for(const id in DEMO_T)if(tires[id])tires[id].base=DEMO_T[id][0]==='SP'?240:230};
+
+async function tryConnect(dev){try{await dev.connect()}catch(e){if(e&&e.name==='NotFoundError')return;dev.set('Gagal: '+e.message);log((dev===OBD?'OBD':'Hub')+' gagal: '+e.message)}}
+$('obdBtn').onclick=()=>tryConnect(OBD);$('hubBtn').onclick=()=>tryConnect(HUB);
+$('obdOff').onclick=()=>OBD.disconnect();$('hubOff').onclick=()=>HUB.disconnect();
+$('demoSw').onclick=()=>{if(demo){if(!hasBT){$('btinfo').hidden=false;return}exitDemo()}else{OBD.disconnect();HUB.disconnect();enterDemo()}save()};
+
+let shPos=null;
+function openSheet(pos){shPos=pos;$('shtitle').textContent='Sensor '+POS[pos];
+  const list=Object.values(tires).sort((a,b)=>b.seen-a.seen);
+  $('shlist').innerHTML=list.length?list.map(x=>{const at=Object.keys(cfg.assign).find(k=>cfg.assign[k]===x.id);
+    return `<button class="sens" data-id="${esc(x.id)}"><span><span class="mono">${esc(x.id)}</span><br><span class="note">${esc(x.fmt)} · ${fp(x.p,cfg.uti)} ${cfg.uti} · ${x.rssi} dBm</span></span>${at?`<span class="tag">${at}</span>`:''}</button>`}).join('')
+    :'<p class="note">Belum ada sensor terdeteksi. Pastikan Hilux Hub terhubung dan sensor sudah terpasang di pentil.</p>';
+  $('unassign').style.display=cfg.assign[pos]?'':'none';$('sheet').classList.add('on');$('shclose').focus()}
+const closeSheet=()=>$('sheet').classList.remove('on');
+$('shclose').onclick=closeSheet;$('sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+$('shlist').onclick=e=>{const b=e.target.closest('.sens');if(!b)return;for(const k in cfg.assign)if(cfg.assign[k]===b.dataset.id)cfg.assign[k]=null;cfg.assign[shPos]=b.dataset.id;save();closeSheet();render()};
+$('unassign').onclick=()=>{cfg.assign[shPos]=null;save();closeSheet();render()};
+
+document.querySelectorAll('#scen button').forEach(b=>b.onclick=()=>{scen=b.dataset.s;document.querySelectorAll('#scen button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(scen==='mati'){demoLive=false;termLog('0100\nNO DATA')}else if(!demoLive)setTimeout(()=>{if(demo&&scen!=='mati')demoLive=true},1500);render()});
+
+// tab
+const TABS=[['dash','Dasbor','M4 15a8 8 0 1 1 16 0M12 15l4-5'],['ban','Ban','M12 3a8 8 0 1 0 0 18 8 8 0 0 0 0-18zm0 5v5m0 3v.5'],['aux','Aux','M8 3h8v18H8zM12 7v5'],
+  ['diag','Diagnostik','M5 4v6a5 5 0 0 0 10 0V4M10 15v2a4 4 0 0 0 8 0v-3m0 0a2 2 0 1 0 0-.1'],
+  ['set','Pengaturan','M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4']];
+$('tabs').innerHTML=TABS.map(([k,l,d])=>`<button role="tab" data-v="${k}" aria-selected="${k==='dash'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</button>`).join('');
+function show(k){if(!TABS.some(x=>x[0]===k))k='dash';document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+k));
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===k));window.scrollTo(0,0)}
+function nav(k){show(k);try{history.replaceState(null,'','#'+k)}catch(_){location.hash=k}}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)nav(b.dataset.v)};
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));show(location.hash.slice(1));
+
+// diagnostik
+function termLog(s){const t=$('term');t.textContent+='\n> '+s;t.scrollTop=t.scrollHeight}
+function demoElm(c){if(c==='ATRV')return sim.volt.toFixed(1)+'V';if(c==='ATI')return'ELM327 v1.4b';if(c==='ATDP')return'ISO 15765-4 (CAN 11/500)';if(c.startsWith('AT'))return'OK';
+  if(!demoLive)return'NO DATA';if(c==='0100')return'4100BE3EB811';if(c==='03')return demoDtc.length?'43010299':'4300';if(c==='04'){demoDtc=[];return'44'}
+  const m={'010C':()=>{const r=Math.round(V.rpm*4);return'410C'+h2(r>>8)+h2(r&255)},'0105':()=>'4105'+h2(V.cool+40),'010F':()=>'410F'+h2(V.iat+40),'010B':()=>'410B'+h2(V.map),'010D':()=>'410D'+h2(V.spd)};
+  return m[c]?m[c]():/^[0-9A-F]+$/.test(c)?'NO DATA':'?'}
+const cmdRun=c=>demo?Promise.resolve(demoElm(c)):OBD.request(c);
+$('readdtc').onclick=async()=>{const o=$('dtcout');if(!obdLive()){o.innerHTML='<p class="note">Tunggu sampai OBD terhubung.</p>';return}
+  o.innerHTML='<p class="note">Membaca…</p>';
+  try{const r=await cmdRun('03');termLog('03\n'+ELM.flat(r));const list=ELM.dtcs(r);
+    o.innerHTML=list.length?list.map(c=>`<div class="row"><span class="mono" style="font-weight:700">${esc(c)}</span><span class="note">${{P:'Powertrain (mesin/transmisi)',C:'Chassis',B:'Body',U:'Jaringan/komunikasi'}[c[0]]||''}</span></div>`).join('')+(demo?'<p class="note">Kode contoh untuk demo.</p>':'')
+      :'<p style="color:var(--gr)">✓ Tidak ada kode kerusakan tersimpan</p>'}
+  catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}};
+let clearArm=0;
+$('cleardtc').onclick=async()=>{const o=$('dtcout');if(!obdLive())return;
+  if(Date.now()-clearArm>5000){clearArm=Date.now();o.innerHTML='<p class="note">Ketuk “Hapus kode” sekali lagi dalam 5 detik untuk konfirmasi. Lakukan dengan mesin MATI dan kunci kontak ON. Lampu check engine akan menyala lagi jika masalahnya belum diperbaiki.</p>';return}
+  clearArm=0;try{const r=await cmdRun('04');termLog('04\n'+ELM.flat(r));o.innerHTML=ELM.lines(r).some(l=>l.startsWith('44'))?'<p style="color:var(--gr)">Kode berhasil dihapus.</p>':'<p class="note">ECU tidak mengonfirmasi penghapusan.</p>'}
+  catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}};
+$('termf').onsubmit=async e=>{e.preventDefault();const c=$('cmd').value.trim().toUpperCase().replace(/\s+/g,'');if(!c)return;$('cmd').value='';
+  try{termLog(c+'\n'+ELM.flat(await cmdRun(c)))}catch(err){termLog(c+'\n! '+err.message)}};
+
+// pengaturan
+$('ubo').value=cfg.ubo;$('uti').value=cfg.uti;$('snd').setAttribute('aria-checked',cfg.snd);$('pin').value=cfg.pin;
+for(const k of['tcool','tiat','tboost','tvolt','tlow','thigh','ttemp']){$(k).value=cfg[k];$(k).oninput=e=>{const n=parseFloat(e.target.value);if(isFinite(n)){cfg[k]=n;save()}}}
+$('ubo').onchange=e=>{cfg.ubo=e.target.value;save();render()};$('uti').onchange=e=>{cfg.uti=e.target.value;save();render()};
+$('snd').onclick=e=>{cfg.snd=!cfg.snd;e.currentTarget.setAttribute('aria-checked',cfg.snd);save()};
+$('pin').oninput=e=>{cfg.pin=e.target.value.replace(/\D/g,'').slice(0,4);save()};
+$('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}">Saluran ${i+1}</label><input type="text" id="nm${i}" value="${esc(n)}"></div>`).join('');
+cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
+
+// mulai
+if(demo)enterDemo();
+render();
+setInterval(()=>{if(demo)simStep();render()},200);
+}
+</script>
+</body>
+</html>
