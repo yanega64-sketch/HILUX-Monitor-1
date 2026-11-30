@@ -504,7 +504,7 @@ const G=[{k:'boost',lab:'Boost',min:-20,max:200,boost:true},{k:'cool',lab:'Suhu 
   {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
 $('gauges').innerHTML=G.map(g=>`<div class="g" id="g-${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">
   <circle cx="100" cy="100" r="84" fill="none" stroke="#2a343a" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 100 100)"/>
-  <circle class="arc" cx="100" cy="100" r="84" fill="none" stroke="var(--cy)" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 100 100)" style="transition:stroke-dasharray .25s"/>
+  <circle class="arc" cx="100" cy="100" r="84" fill="none" stroke="var(--cy)" stroke-width="15" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 100 100)"/>
   ${g.boost?'<line class="peak" x1="100" y1="6" x2="100" y2="28" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0"/>':''}</svg>
   <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u"></div><div class="pk"></div></div></div>`).join('');
 $('g-boost').addEventListener('dblclick',()=>{peak=0});
@@ -512,7 +512,7 @@ let lastTap=0;$('g-boost').addEventListener('touchend',()=>{const n=Date.now();i
 const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['thr','Throttle','%',0,0x11],
   ['rail','Fuel rail','MPa',1,0x23],['egr','EGR','%',0,0x2C],['oil','Suhu oli','°C',0,0x5C],['amb','Suhu luar','°C',0,0x46],
   ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,0x5E],['baro','Barometer','kPa',0,0x33]];
-$('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab">${x[1]}</div><div class="val num">--<small>${x[2]}</small></div></div>`).join('');
+$('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab">${x[1]}</div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div></div>`).join('');
 
 const sup=()=>demo?DEMO_SUP:OBD.supported;
 const obdLive=()=>demo?demoLive:OBD.live;
@@ -542,19 +542,42 @@ function warnings(){const w=[];
 let hadWarn=false,actx=null;
 function beep(){if(!cfg.snd||!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}catch(e){}}
 
-function render(){
+// ---------- animasi halus (requestAnimationFrame) ----------
+// Nilai mentah dari OBD/simulasi datang beberapa kali per detik; yang ditampilkan
+// mengejar nilai itu secara eksponensial setiap frame (≈60 fps) sehingga jarum dan angka bergerak mulus.
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SM={};
+const TAU={rpm:.16,boost:.16,spd:.35,load:.25,thr:.15,cool:.8,iat:.6,volt:.6,rail:.25,egr:.4,oil:.8,amb:1,fuel:1.5,maf:.25,rate:.4,baro:1,peak:.12};
+function smooth(k,target,dt){
+  if(target==null||!isFinite(target)){delete SM[k];return null}
+  if(SM[k]==null||reduceMotion){SM[k]=target;return target}
+  SM[k]+=(target-SM[k])*(1-Math.exp(-dt/(TAU[k]||.3)));
+  if(Math.abs(target-SM[k])<1e-4)SM[k]=target;
+  return SM[k]}
+const setT=(el,t)=>{if(el.textContent!==t)el.textContent=t};
+const setA=(el,a,v)=>{if(el.getAttribute(a)!==v)el.setAttribute(a,v)};
+const GEL={};for(const g of G){const el=$('g-'+g.k);GEL[g.k]={arc:el.querySelector('.arc'),val:el.querySelector('.val'),u:el.querySelector('.u'),pk:el.querySelector('.pk'),pl:el.querySelector('.peak')}}
+const TEL={};for(const x of T){const el=$('t-'+x[0]);TEL[x[0]]={el,v:el.querySelector('.v')}}
+function drawLive(dt){
   const live=obdLive(),S=sup();
-  for(const g of G){const el=$('g-'+g.k);let val=live?(g.boost?boost():V[g.k]):null;if(val===undefined)val=null;
+  for(const g of G){const e=GEL[g.k];let raw=live?(g.boost?boost():V[g.k]):null;if(raw===undefined)raw=null;
+    const val=smooth(g.k,raw,dt);
     let u=g.u,d=g.d,w=g.w&&g.w();if(g.boost){u=cfg.ubo;d=dec(u);w=cfg.tboost}
     const f=val==null?0:Math.min(1,Math.max(0,(val-g.min)/(g.max-g.min)));
     const col=val==null?'#55636b':val>=w?'var(--rd)':val>=w*0.9?'var(--am)':'var(--cy)';
-    const arc=el.querySelector('.arc');arc.setAttribute('stroke-dasharray',`${(75*f).toFixed(2)} 100`);arc.setAttribute('stroke',col);
-    el.querySelector('.val').textContent=val==null?'--':g.boost?fp(val,u):val.toFixed(d);el.querySelector('.u').textContent=u;
-    if(g.boost){const pl=el.querySelector('.peak'),pf=Math.min(1,Math.max(0,(peak-g.min)/(g.max-g.min)));const sh=live&&peak>5;
-      pl.setAttribute('opacity',sh?1:0);pl.setAttribute('transform',`rotate(${-135+270*pf} 100 100)`);el.querySelector('.pk').textContent=sh?`puncak ${fp(peak,u)}`:''}}
-  for(const x of T){const el=$('t-'+x[0]);el.hidden=S.size>0&&!S.has(x[4]);const val=V[x[0]];
-    el.querySelector('.val').innerHTML=`${live&&val!=null?val.toFixed(x[3]):'--'}<small>${x[2]}</small>`;
-    el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
+    setA(e.arc,'stroke-dasharray',`${(75*f).toFixed(2)} 100`);setA(e.arc,'stroke',col);
+    setT(e.val,val==null?'--':g.boost?fp(val,u):g.k==='rpm'?String(Math.round(val/10)*10):val.toFixed(d));setT(e.u,u);
+    if(g.boost){const sh=live&&peak>5;const pv=smooth('peak',sh?peak:null,dt);const pf=pv==null?0:Math.min(1,Math.max(0,(pv-g.min)/(g.max-g.min)));
+      setA(e.pl,'opacity',sh?'1':'0');setA(e.pl,'transform',`rotate(${(-135+270*pf).toFixed(2)} 100 100)`);setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}}
+  for(const x of T){const t=TEL[x[0]];t.el.hidden=S.size>0&&!S.has(x[4]);
+    const val=smooth(x[0],live?V[x[0]]:null,dt);setT(t.v,val!=null?val.toFixed(x[3]):'--');
+    t.el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
+}
+let lastFrame=performance.now();
+function frame(now){const dt=Math.min(0.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;drawLive(dt);requestAnimationFrame(frame)}
+
+function render(){
+  const live=obdLive(),S=sup();
   setH($('minitires'),['FL','FR','RL','RR'].map(p=>tireHTML(p,false)).join(''));
   setH($('colL'),tireHTML('FL',true)+tireHTML('RL',true));setH($('colR'),tireHTML('FR',true)+tireHTML('RR',true));setH($('spare'),tireHTML('SP',true));
   setH($('miniaux'),cfg.names.map((n,i)=>auxBtn(i)).join(''));
@@ -664,6 +687,7 @@ cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('S
 // mulai
 if(demo)enterDemo();else TPMSD.restore();
 render();
+requestAnimationFrame(frame);
 setInterval(()=>{if(demo)simStep();render()},200);
 }
 </script>
