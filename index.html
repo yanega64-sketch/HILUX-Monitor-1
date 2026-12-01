@@ -249,6 +249,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="field"><label for="uti">Satuan tekanan ban</label><select id="uti"><option>psi</option><option>bar</option><option>kPa</option></select></div>
         <div class="field"><span>Bunyi saat ada peringatan</span><button class="sw" role="switch" aria-checked="true" id="snd" aria-label="Bunyi peringatan"></button></div>
         <div class="field"><label for="pin">PIN Hub (4 digit)</label><input type="text" id="pin" inputmode="numeric" maxlength="4"></div>
+        <div class="field"><label for="obdSvc">UUID service OBD kustom (opsional)</label><input type="text" id="obdSvc" placeholder="mis. FFF0" autocapitalize="characters" autocomplete="off"></div>
       </div>
       <div class="card">
         <h2>Batas peringatan</h2>
@@ -334,12 +335,19 @@ const FAST=[0x0C,0x0B,0x0D,0x04,0x11];
 const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E];
 
 // ---------- adapter OBD (ELM327 BLE) ----------
-const UART=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+// Service UART yang dipakai adapter ELM327 Bluetooth LE di pasaran:
+// FFF0 (OBDLink CX, Veepeak, banyak klon "Bluetooth 4.0"), FFE0 (klon HM-10/CC2541), 18F0 (Vgate/vLinker "IOS-Vlink"),
+// E7810A71 (Vgate iCar Pro BLE), AE00 / FFE5 (beberapa klon), ISSC/Microchip transparent UART, Nordic UART.
+const UART_BASE=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae00-0000-1000-8000-00805f9b34fb','0000ffe5-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455','6e400001-b5a3-f393-e0a9-e50e24dcca9e','0000fee7-0000-1000-8000-00805f9b34fb'];
+const normUUID=u=>{u=String(u||'').trim().toLowerCase();if(/^[0-9a-f]{4}$/.test(u))return'0000'+u+'-0000-1000-8000-00805f9b34fb';return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(u)?u:null};
+const uartList=()=>{const c=normUUID(cfg.obdSvc);return c&&!UART_BASE.includes(c)?[c,...UART_BASE]:UART_BASE};
 const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
 const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},queue:[],info:'',proto:'',rate:0,manual:false,
   set(s){this.state=s;render()},
   async connect(){
-    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UART});
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:uartList()});
     this.dev=dev;this.manual=false;
     dev.addEventListener('gattserverdisconnected',()=>this.onDisc());
     await this.open();
@@ -348,12 +356,14 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
     const g=++this.gen;
     this.set('Menghubungkan…');
     const srv=await this.dev.gatt.connect();
-    let svcs=[];for(const u of UART){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}
+    let svcs=[];for(const u of uartList()){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}
     this.w=this.n=null;
     for(const s of svcs){const cs=await s.getCharacteristics();
       const n=cs.find(c=>c.properties.notify||c.properties.indicate),w=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
       if(n&&w){this.n=n;this.w=w;log('Service '+s.uuid.slice(4,8)+' dipakai');break}}
-    if(!this.n)throw new Error('Layanan UART adapter tidak ditemukan. Pastikan adapter tipe BLE.');
+    if(!this.n){let names=[];try{names=(await srv.getPrimaryServices()).map(x=>x.uuid)}catch(e){}
+      log('Service yang terlihat: '+(names.join(', ')||'(tidak ada)'));
+      throw new Error('Layanan UART adapter tidak dikenali. Lihat Pengaturan → "UUID service OBD kustom".')}
     this.n.addEventListener('characteristicvaluechanged',e=>this.onData(e.target.value));
     await this.n.startNotifications();
     log('Terhubung ke '+(this.dev.name||'adapter'));
@@ -776,6 +786,7 @@ $('ubo').value=cfg.ubo;$('uti').value=cfg.uti;$('snd').setAttribute('aria-checke
 for(const k of['tcool','tiat','tboost','tvolt','tlow','thigh','ttemp']){$(k).value=cfg[k];$(k).oninput=e=>{const n=parseFloat(e.target.value);if(isFinite(n)){cfg[k]=n;save()}}}
 $('ubo').onchange=e=>{cfg.ubo=e.target.value;save();render()};$('uti').onchange=e=>{cfg.uti=e.target.value;save();render()};
 $('snd').onclick=e=>{cfg.snd=!cfg.snd;e.currentTarget.setAttribute('aria-checked',cfg.snd);save()};
+$('obdSvc').value=cfg.obdSvc||'';$('obdSvc').oninput=e=>{cfg.obdSvc=e.target.value.trim();save()};
 $('pin').oninput=e=>{cfg.pin=e.target.value.replace(/\D/g,'').slice(0,4);save()};
 $('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}">Saluran ${i+1}</label><input type="text" id="nm${i}" value="${esc(n)}"></div>`).join('');
 cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
