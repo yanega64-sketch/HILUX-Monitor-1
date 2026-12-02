@@ -128,6 +128,32 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 .gopt{background:var(--panel2);border:2px solid transparent;border-radius:16px;padding:8px;display:grid;gap:6px;text-align:center;font-weight:600;font-size:14px}
 .gopt[aria-pressed=true]{border-color:var(--or)}
 .gprev .g{background:transparent;pointer-events:none}.gprev .val{font-size:22px!important}.gprev .lab,.gprev .u,.gprev .pk{font-size:11px!important}
+.minitires .tc.sp{display:none}
+/* Mode ringkas (Opsi B): Split View 1/3 di iPad, juga ponsel — semua parameter dalam satu layar */
+@media(max-width:560px){
+  body{padding-bottom:56px}
+  header{padding:8px 10px;gap:6px}header h1{font-size:18px}.mode{display:none}
+  .chip{font-size:13px;padding:2px 8px}
+  .scen,#btinfo{display:none!important}
+  main{padding:8px 10px}
+  .warn{padding:6px 10px;margin-bottom:8px;font-size:14px}
+  .dash{gap:8px}.side{gap:8px}
+  .gauges{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .g{aspect-ratio:auto;height:104px;border-radius:14px}
+  .g svg{inset:4px 6px 0;width:calc(100% - 12px);height:calc(100% - 4px)}
+  .g .t{padding-top:2px}.g .pk{display:none}.g .val{font-size:24px!important}.g .lab,.g .u,.g .pk{font-size:13px!important;line-height:1.2}.g .pk{min-height:0}
+  .s-digital .val{font-size:30px!important}.s-barh .t{padding:6px 10px}.s-barv .t{padding-left:52%}
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:6px}
+  .tile{padding:3px 8px;border-radius:10px}.tile .lab{line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .val{font-size:19px;line-height:1.15;white-space:nowrap}
+  .gbar{display:none}
+  .card{padding:0;background:none}.card h2{display:none}
+  .minitires{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+  .minitires .tc,.minitires .tc.sp{display:block;padding:3px 2px;border-radius:10px}
+  .minitires .tc .p{font-size:20px}.minitires .tc .meta{font-size:13px;white-space:nowrap;overflow:hidden}
+  .auxgrid{gap:5px}.ab{min-height:44px;font-size:13px;padding:2px 4px;border-radius:10px}.ab .ic{display:none}
+  nav.tabs button{min-height:50px;font-size:0;gap:0}nav.tabs button svg{width:24px;height:24px}
+}
 @media(min-width:1100px){.gauges{grid-template-columns:repeat(4,minmax(0,1fr))}.g .val{font-size:clamp(30px,2.6vw,40px)}.g .lab,.g .pk{font-size:13px}}
 @media(max-width:900px){.dash,.two{grid-template-columns:minmax(0,1fr)}.auxbig{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.truckwrap{grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr);gap:12px}.truck{height:340px}.col{gap:70px}.tc.big .p{font-size:30px}.g .val{font-size:34px}.chips{margin-inline-start:0}}
@@ -650,7 +676,7 @@ function tireHTML(pos,big){
     const ago=Math.round((Date.now()-x.seen)/1000),bat=x.b!=null?`baterai ${x.b}%`:x.bv!=null?`baterai ${x.bv.toFixed(1)} V`:'';
     meta=big?`${Math.round(x.t)}°C · ${bat} · ${stale(x)?'data lama':ago<3?'baru saja':ago<120?ago+' dtk lalu':Math.round(ago/60)+' mnt lalu'}`:`${Math.round(x.t)}°C`}
   const tag=big?'button':'div';
-  return `<${tag} class="tc${big?' big':''}" style="--c:${c}" ${big?`data-pos="${pos}" aria-label="Sensor ${POS[pos]}"`:''}><div class="pos">${big?POS[pos]:pos}</div><div class="p num">${x?fp(x.p,cfg.uti):'--'}</div><div class="meta">${cfg.uti} · ${meta}</div></${tag}>`}
+  return `<${tag} class="tc${big?' big':''}${pos==='SP'?' sp':''}" style="--c:${c}" ${big?`data-pos="${pos}" aria-label="Sensor ${POS[pos]}"`:''}><div class="pos">${big?POS[pos]:pos}</div><div class="p num">${x?fp(x.p,cfg.uti):'--'}</div><div class="meta">${cfg.uti} · ${meta}</div></${tag}>`}
 const auxBtn=i=>`<button class="ab ${aux.out[i]?'on':''}" data-ch="${i}" ${hubOk()?'':'disabled'}><span class="ic"></span>${esc(cfg.names[i])}</button>`;
 
 function warnings(){const w=[];
@@ -714,7 +740,7 @@ function frame(now){const raw=Math.max(0,(now-lastFrame)/1000),dt=Math.min(0.1,r
 
 function render(){
   const live=obdLive(),S=sup();
-  setH($('minitires'),['FL','FR','RL','RR'].map(p=>tireHTML(p,false)).join(''));
+  setH($('minitires'),['FL','FR','RL','RR','SP'].map(p=>tireHTML(p,false)).join(''));
   setH($('colL'),tireHTML('FL',true)+tireHTML('RL',true));setH($('colR'),tireHTML('FR',true)+tireHTML('RR',true));setH($('spare'),tireHTML('SP',true));
   setH($('miniaux'),cfg.names.map((n,i)=>auxBtn(i)).join(''));
   setH($('auxbig'),cfg.names.map((n,i)=>`<div class="ach">${auxBtn(i)}<div class="st"><span class="pill ${aux.out[i]?'on':''}">${aux.out[i]?'ON':'OFF'}</span><span>Saluran ${i+1}</span></div></div>`).join(''));
@@ -783,7 +809,7 @@ document.querySelectorAll('#scen button').forEach(b=>b.onclick=()=>{scen=b.datas
 const TABS=[['dash','Dasbor','M4 15a8 8 0 1 1 16 0M12 15l4-5'],['ban','Ban','M12 3a8 8 0 1 0 0 18 8 8 0 0 0 0-18zm0 5v5m0 3v.5'],['aux','Aux','M8 3h8v18H8zM12 7v5'],
   ['diag','Diagnostik','M5 4v6a5 5 0 0 0 10 0V4M10 15v2a4 4 0 0 0 8 0v-3m0 0a2 2 0 1 0 0-.1'],
   ['set','Pengaturan','M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4']];
-$('tabs').innerHTML=TABS.map(([k,l,d])=>`<button role="tab" data-v="${k}" aria-selected="${k==='dash'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</button>`).join('');
+$('tabs').innerHTML=TABS.map(([k,l,d])=>`<button role="tab" data-v="${k}" aria-label="${l}" aria-selected="${k==='dash'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</button>`).join('');
 function show(k){if(!TABS.some(x=>x[0]===k))k='dash';document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+k));
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===k));window.scrollTo(0,0)}
 function nav(k){show(k);try{history.replaceState(null,'','#'+k)}catch(_){location.hash=k}}
