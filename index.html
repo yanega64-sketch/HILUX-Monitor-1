@@ -39,6 +39,7 @@ main{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px)}
 .warn.on{display:block}.warn div::before{content:"⚠ "}
 .info{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:15px}
 .info[hidden]{display:none}
+.autobar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--cy);border-radius:14px;padding:8px 12px;margin-bottom:12px;font-size:15px}
 .info b{color:var(--cy)}
 .dash{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
 .gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -178,6 +179,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 
 <main>
   <div class="info" id="btinfo" hidden></div>
+  <div class="autobar" id="autobar" hidden></div>
   <div class="warn" id="warn" role="alert"></div>
 
   <section class="view on" id="v-dash">
@@ -363,6 +365,8 @@ const PIDS={
   0x2C:['egr',1,b=>b[0]*100/255,'EGR'],0x2F:['fuel',1,b=>b[0]*100/255,'Level BBM'],0x33:['baro',1,b=>b[0],'Barometer'],
   0x42:['volt',2,b=>(b[0]*256+b[1])/1000,'Tegangan'],0x46:['amb',1,b=>b[0]-40,'Suhu luar'],0x5C:['oil',1,b=>b[0]-40,'Suhu oli'],
   0x5E:['rate',2,b=>(b[0]*256+b[1])/20,'Konsumsi BBM'],
+  // Posisi pedal gas: $5A = relatif (sudah 0–100%), $49 = absolut sensor D (dinormalisasi otomatis)
+  0x5A:['ped5a',1,b=>b[0]*100/255,'Pedal gas (relatif)'],0x49:['ped49',1,b=>b[0]*100/255,'Pedal gas (absolut)'],
   // Boost pressure control (SAE J1979 $70): A=bit dukungan, B-C=boost diperintahkan A, D-E=boost aktual A (×0,03125 kPa, absolut)
   0x70:['map70',5,b=>{if(b[0]&1)V.bcmd=(b[1]*256+b[2])*0.03125;return b[0]&2?(b[3]*256+b[4])*0.03125:NaN},'Boost pressure control'],
   // Intake manifold absolute pressure presisi ($87): A=bit dukungan, B-C=sensor A (×0,03125 kPa)
@@ -378,9 +382,16 @@ function estMap(){if(V.maf==null||V.rpm==null||V.rpm<400)return null;
   if((V.egr??0)>10||p<baro)p=Math.max(p,baro);
   return p}
 // Pilih PID boost: manual sesuai pengaturan, atau otomatis 0170 → 0187 → 010B (yang didukung ECU dan tidak gagal)
+// Pilih PID pedal gas: 015A (relatif) → 0149 (absolut); tanpa keduanya tetap pakai throttle 0111
+const pedalPid=(sup,off)=>sup.has(0x5A)&&!off.has(0x5A)?0x5A:sup.has(0x49)&&!off.has(0x49)?0x49:null;
+// Sensor pedal absolut tidak pernah 0/100%: posisi diam & injak penuh dipelajari dari nilai terkecil/terbesar yang terlihat
+const PED={min:null,max:null};
+function pedalPct(raw,pid){if(pid===0x5A)return Math.min(100,Math.max(0,raw));
+  if(PED.min==null||raw<PED.min)PED.min=raw;if(PED.max==null||raw>PED.max)PED.max=raw;
+  const span=Math.max(PED.max-PED.min,55);return Math.min(100,Math.max(0,(raw-PED.min)/span*100))}
 function boostPid(sup,off){const m=cfg.bsrc||'auto';if(m==='est')return'est';if(m!=='auto')return parseInt(m,16);
   for(const p of[0x70,0x87,0x0B])if(sup.has(p)&&!off.has(p))return p;return sup.has(0x10)&&!off.has(0x10)?'est':0x0B}
-const FAST=[0x0C,'BOOST',0x0D,0x04,0x11];
+const FAST=[0x0C,'BOOST',0x0D,0x04,'PEDAL'];
 const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E];
 
 // ---------- adapter OBD (ELM327 BLE) ----------
@@ -395,10 +406,15 @@ const uartList=()=>{const c=normUUID(cfg.obdSvc);return c&&!UART_BASE.includes(c
 const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
 const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},queue:[],info:'',proto:'',rate:0,manual:false,
   set(s){this.state=s;render()},
-  async connect(){
-    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:uartList()});
-    this.dev=dev;this.manual=false;
-    dev.addEventListener('gattserverdisconnected',()=>this.onDisc());
+  // quick=true: pemilih Bluetooth hanya menampilkan adapter terakhir (cukup satu ketukan)
+  async connect(quick){
+    const last=cfg.obdDev;
+    const dev=await navigator.bluetooth.requestDevice(quick&&last&&last.name?{filters:[{name:last.name}],optionalServices:uartList()}:{acceptAllDevices:true,optionalServices:uartList()});
+    await this.attach(dev);
+  },
+  async attach(dev){
+    if(!dev._hlx){dev._hlx=1;dev.addEventListener('gattserverdisconnected',()=>this.onDisc())}
+    this.dev=dev;this.manual=false;cfg.obdDev={id:dev.id,name:dev.name||''};save();
     await this.open();
   },
   async open(){
@@ -447,12 +463,14 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         while(this.queue.length){const j=this.queue.shift();try{j.res(await this.send(j.cmd,j.to))}catch(e){j.rej(e)}}
         const BP=this.bp=boostPid(this.supported,this.off);const manual=(cfg.bsrc||'auto')!=='auto';
         const EST=BP==='est',BPP=EST?0x10:BP;
-        let list=(cycle%5===0?FAST.concat(SLOW):FAST).map(p=>p==='BOOST'?BPP:p);
+        const PP=this.pp=pedalPid(this.supported,this.off);
+        let list=(cycle%5===0?FAST.concat(SLOW):FAST).map(p=>p==='BOOST'?BPP:p==='PEDAL'?(PP??0x11):p);
         if(EST&&cycle%2===0)list.push(0x0F,0x2C);
         list=[...new Set(list)].filter(p=>(p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)));
         let ok=0;
         for(const pid of list){if(!alive())return;
           try{const val=await this.q(pid);V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
+            if(pid===PP)V.pedal=pedalPct(val,pid);
             if(pid===BPP){if(EST){const m=estMap();if(m!=null)V.map=m}else V.map=val;const b=boost();if(b!=null&&b>peak)peak=b}}
           catch(e){this.fails[pid]=(this.fails[pid]||0)+1;if(this.fails[pid]>=8){this.off.add(pid);log('PID '+h2(pid)+' dimatikan (tidak ada data)')}}}
         if(!list.length)await sleep(500);else if(!ok)empty++;else empty=0;
@@ -491,8 +509,11 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
 const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3d-6a11d0b0e001',CMD:'a0b10003-5a1e-4c2b-9c3d-6a11d0b0e001',TP:'a0b10004-5a1e-4c2b-9c3d-6a11d0b0e001',
   dev:null,cmd:null,ok:false,manual:false,state:'Belum terhubung',chain:Promise.resolve(),
   set(s){this.state=s;render()},
-  async connect(){const dev=await navigator.bluetooth.requestDevice({filters:[{services:[this.SVC]}],optionalServices:[this.SVC]});
-    this.dev=dev;this.manual=false;dev.addEventListener('gattserverdisconnected',()=>this.onDisc());await this.open()},
+  async connect(quick){const last=cfg.hubDev;
+    const dev=await navigator.bluetooth.requestDevice(quick&&last&&last.name?{filters:[{name:last.name}],optionalServices:[this.SVC]}:{filters:[{services:[this.SVC]}],optionalServices:[this.SVC]});
+    await this.attach(dev)},
+  async attach(dev){if(!dev._hlx){dev._hlx=1;dev.addEventListener('gattserverdisconnected',()=>this.onDisc())}
+    this.dev=dev;this.manual=false;cfg.hubDev={id:dev.id,name:dev.name||''};save();await this.open()},
   async open(){this.set('Menghubungkan…');
     const s=await(await this.dev.gatt.connect()).getPrimaryService(this.SVC);
     this.cmd=await s.getCharacteristic(this.CMD);
@@ -553,6 +574,28 @@ const TPMSD={state:'Belum aktif',scan:null,devs:new Map(),
     try{const ds=await navigator.bluetooth.getDevices();for(const d of ds){if(/^(TPMS|BR|ZEEPIN)/i.test(d.name||''))await this.watch(d).catch(()=>{})}}catch(e){}}
 };
 
+// ---------- sambung otomatis ke perangkat terakhir ----------
+// Jika browser mengizinkan (navigator.bluetooth.getDevices), adapter OBD dan Hub yang pernah dipakai
+// disambungkan sendiri saat halaman dibuka, dan dicoba ulang terus sampai perangkatnya menyala.
+// Jika tidak, muncul bar "Sambungkan" yang cukup diketuk sekali (pemilih hanya menampilkan perangkat terakhir).
+const AUTO={can:false,tried:false,
+  async run(){if(!hasBT||demo)return;this.can=typeof navigator.bluetooth.getDevices==='function';let devs=[];
+    if(this.can){try{devs=await navigator.bluetooth.getDevices()}catch(e){this.can=false}}
+    const pick=sv=>sv&&(devs.find(d=>d.id===sv.id)||(sv.name&&devs.find(d=>d.name===sv.name)));
+    const o=pick(cfg.obdDev),h=pick(cfg.hubDev);
+    log('Sambung otomatis: '+(this.can?'didukung':'tidak didukung browser')+(o?' · OBD '+(o.name||''):'')+(h?' · Hub '+(h.name||''):''));
+    this.tried=true;render();
+    if(o)this.keep(OBD,o,()=>!!OBD.w);if(h)this.keep(HUB,h,()=>HUB.ok)},
+  async keep(D,dev,ok){if(!dev._hlx){dev._hlx=1;dev.addEventListener('gattserverdisconnected',()=>D.onDisc())}
+    D.dev=dev;D.manual=false;
+    for(let i=0;!D.manual&&!ok()&&!demo;i++){D.set(i?'Menunggu perangkat menyala…':'Menyambung otomatis…');
+      try{await D.open();return}catch(e){}await sleep(6000)}}
+};
+function autoBar(){const el=$('autobar');if(!el)return;
+  const needO=!demo&&hasBT&&cfg.obdDev&&!OBD.dev,needH=!demo&&hasBT&&cfg.hubDev&&!HUB.dev;
+  el.hidden=!(AUTO.tried&&(needO||needH));
+  setH(el,`<span>Sambungkan perangkat terakhir:</span>${needO?`<button class="btn pri" data-quick="obd">OBD · ${esc(cfg.obdDev.name||'adapter')}</button>`:''}${needH?`<button class="btn pri" data-quick="hub">Hub · ${esc(cfg.hubDev.name||'HiluxHub')}</button>`:''}`)}
+
 // ---------- mode demo (simulasi) ----------
 const SC={idle:{rpm:760,spd:0,load:18,thr:0,boost:2,cool:86,iat:36,rail:32},kota:{rpm:1800,spd:40,load:42,thr:22,boost:55,cool:88,iat:38,rail:75,osc:1},
   tol:{rpm:2150,spd:100,load:52,thr:30,boost:85,cool:90,iat:40,rail:110},tanjakan:{rpm:2900,spd:38,load:92,thr:78,boost:145,cool:99,iat:52,rail:170},
@@ -560,13 +603,13 @@ const SC={idle:{rpm:760,spd:0,load:18,thr:0,boost:2,cool:86,iat:36,rail:32},kota
 let scen='kota',tt=0,leak=null,demoLive=false;
 const sim={rpm:0,spd:0,load:0,thr:0,boost:0,cool:62,iat:33,rail:0,egr:0,oil:70,amb:31,fuel:68,volt:12.4,maf:0,rate:0};
 const DEMO_T={'80EACA10CA8F':['FL',228],'81EACA20B41C':['FR',226],'82EACA30D977':['RL',232],'83EACA4011E2':['RR',231],'80EACA55AA03':['SP',240]};
-const DEMO_SUP=new Set([0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x23,0x2C,0x2F,0x33,0x42,0x46,0x5C]);
+const DEMO_SUP=new Set([0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x5A,0x23,0x2C,0x2F,0x33,0x42,0x46,0x5C]);
 let demoDtc=['P0299'];
 const ap=(a,b,k)=>a+(b-a)*k,nz=a=>(Math.random()-.5)*a;
 function enterDemo(){demo=true;demoLive=false;for(const k in V)delete V[k];
   for(const[id,[pos,p]]of Object.entries(DEMO_T)){tires[id]={id,fmt:'ZEEPIN/TP630',p,base:p,t:31,b:90,alarm:false,rssi:-60,seen:Date.now()};if(!Object.values(cfg.assign).includes(id)&&!cfg.assign[pos])cfg.assign[pos]=id}
   setTimeout(()=>{if(demo&&scen!=='mati')demoLive=true},1500);render()}
-function exitDemo(){demo=false;demoLive=false;for(const k in V)delete V[k];for(const id in DEMO_T){delete tires[id];for(const k in cfg.assign)if(cfg.assign[k]===id)cfg.assign[k]=null}peak=0;render()}
+function exitDemo(){setTimeout(()=>AUTO.run(),0);demo=false;demoLive=false;for(const k in V)delete V[k];for(const id in DEMO_T){delete tires[id];for(const k in cfg.assign)if(cfg.assign[k]===id)cfg.assign[k]=null}peak=0;render()}
 function simStep(){tt+=0.2;const s=SC[scen];
   if(!s){for(const k of['rpm','spd','load','thr','boost','rail','maf','rate'])sim[k]=ap(sim[k],0,.25);sim.volt=ap(sim.volt,12.4,.2)}
   else{const o=s.osc?Math.sin(tt/3):0;
@@ -575,7 +618,7 @@ function simStep(){tt+=0.2;const s=SC[scen];
     sim.iat=ap(sim.iat,s.iat,.02)+nz(.3);sim.rail=ap(sim.rail,s.rail+o*10,.15)+nz(2);sim.egr=Math.max(0,ap(sim.egr,s.load<50?28:6,.1));
     sim.oil=ap(sim.oil,s.cool+4,.01);sim.volt=ap(sim.volt,14.1,.1)+nz(.04);sim.fuel=Math.max(0,sim.fuel-s.load*2e-5);
     sim.maf=ap(sim.maf,s.load*1.4,.1);sim.rate=ap(sim.rate,s.load/12,.1)}
-  if(demoLive){Object.assign(V,{rpm:sim.rpm,spd:sim.spd,load:sim.load,thr:sim.thr,map:sim.boost+100,baro:100,cool:sim.cool,iat:sim.iat,rail:sim.rail,egr:sim.egr,oil:sim.oil,amb:sim.amb,fuel:sim.fuel,volt:sim.volt,maf:sim.maf,rate:sim.rate});
+  if(demoLive){Object.assign(V,{rpm:sim.rpm,spd:sim.spd,load:sim.load,thr:82,pedal:sim.thr,map:sim.boost+100,baro:100,cool:sim.cool,iat:sim.iat,rail:sim.rail,egr:sim.egr,oil:sim.oil,amb:sim.amb,fuel:sim.fuel,volt:sim.volt,maf:sim.maf,rate:sim.rate});
     const b=boost();if(b>peak)peak=b}else for(const k in V)delete V[k];
   for(const[id]of Object.entries(DEMO_T)){const x=tires[id];if(!x)continue;const pos=DEMO_T[id][0];
     x.p=ap(x.p,leak===pos?150:x.base+(sim.spd/100)*6,leak===pos?.01:.02)+nz(.4);x.t=ap(x.t,31+sim.spd/9,.01);if(Math.random()<.25||leak===pos)x.seen=Date.now()}}
@@ -659,7 +702,7 @@ function buildGauges(){const style=GSTYLES[cfg.gstyle]?cfg.gstyle:'klasik';
       paintGauge(e,f,GC.n,.74,true);e.val.textContent=fp(v,cfg.ubo);e.pk.textContent=''}}}
 $('gauges').addEventListener('dblclick',e=>{if(e.target.closest('[data-k=boost]'))peak=0});
 let lastTap=0;$('gauges').addEventListener('touchend',e=>{if(!e.target.closest('[data-k=boost]'))return;const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
-const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['thr','Throttle','%',0,0x11],
+const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['pedal','Pedal gas','%',0,'PEDAL'],['thr','Throttle','%',0,0x11],
   ['rail','Fuel rail','MPa',1,0x23],['egr','EGR','%',0,0x2C],['oil','Suhu oli','°C',0,0x5C],['amb','Suhu luar','°C',0,0x46],
   ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,0x5E],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70]];
 $('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab">${x[1]}</div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div></div>`).join('');
@@ -724,7 +767,9 @@ function drawLive(dt){
     paintGauge(e,f,col,pf,sh);
     setT(e.val,val==null?'--':g.boost?fp(val,u):g.k==='rpm'?String(Math.round(val/10)*10):val.toFixed(d));setT(e.u,u);
     if(g.boost)setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}
-  for(const x of T){const t=TEL[x[0]];t.el.hidden=S.size>0&&!S.has(x[4]);
+  const hasPedal=S.has(0x5A)||S.has(0x49);
+  for(const x of T){const t=TEL[x[0]];
+    t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):(S.size>0&&!S.has(x[4]));
     let rv=live?V[x[0]]:null,dp=x[3];
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
@@ -752,7 +797,7 @@ function render(){
   $('auxchip').textContent=demo?'Hub (demo)':HUB.ok?'Hilux Hub terhubung':'Hub belum terhubung';$('auxchip').style.setProperty('--c',hubOk()?'var(--gr)':'#8a979e');
   $('modeLbl').textContent=demo?'Mode demo · data simulasi':'Data langsung dari kendaraan';
   $('scen').hidden=!demo;document.querySelectorAll('.demoOnly').forEach(e=>e.hidden=!demo);
-  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
+  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;autoBar();$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
   $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
   $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
   $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iFps').textContent=fps?Math.round(fps)+' fps'+(fps<40?' (dibatasi browser)':''):'-';$('iBsrc').textContent=demo?'demo':OBD.live?(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp))+((cfg.bsrc||'auto')==='auto'?' (otomatis)':' (manual)'):'-';$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
@@ -778,13 +823,14 @@ $('alloff').onclick=()=>{if(demo){aux.out=aux.out.map(()=>false);render()}else i
 $('leak').onclick=()=>{leak='RL'};
 $('pump').onclick=()=>{leak=null;for(const id in DEMO_T)if(tires[id])tires[id].base=DEMO_T[id][0]==='SP'?240:230};
 
-async function tryConnect(dev){try{await dev.connect()}catch(e){if(e&&e.name==='NotFoundError')return;dev.set('Gagal: '+e.message);log((dev===OBD?'OBD':'Hub')+' gagal: '+e.message)}}
+async function tryConnect(dev,quick){try{await dev.connect(quick)}catch(e){if(e&&e.name==='NotFoundError')return;dev.set('Gagal: '+e.message);log((dev===OBD?'OBD':'Hub')+' gagal: '+e.message)}}
 async function tpConnect(all){try{await TPMSD.connect(all)}catch(e){if(e&&e.name==='NotFoundError')return;TPMSD.set('Gagal: '+e.message);log('TPMS gagal: '+e.message)}}
 $('tpBtn').onclick=()=>tpConnect(false);$('tpAll').onclick=()=>tpConnect(true);
 $('tpCheck').onclick=()=>{const c=TPMSD.caps(),y=v=>v?'✓ ya':'✕ tidak';
   $('tpCaps').innerHTML=`Web Bluetooth: ${y(c.bt)} · Pindai semua (requestLEScan): ${y(c.scan)} · Pantau per sensor (watchAdvertisements): ${y(c.watch)} · Ingat sensor (getDevices): ${y(c.getDevices)}<br>`+
    (c.scan?'Browser ini bisa memindai semua sensor sekaligus.':c.watch?'Browser ini bisa memantau sensor satu per satu. Jika data ban tetap tidak muncul setelah ditambahkan, gunakan Hilux Hub.':'Browser ini tidak bisa membaca siaran sensor TPMS. Gunakan Hilux Hub (ESP32) untuk data ban.');
   log('Cek TPMS: scan='+c.scan+' watch='+c.watch+' getDevices='+c.getDevices)};
+$('autobar').addEventListener('click',e=>{const b=e.target.closest('[data-quick]');if(!b)return;tryConnect(b.dataset.quick==='obd'?OBD:HUB,true)});
 $('obdBtn').onclick=()=>tryConnect(OBD);$('hubBtn').onclick=()=>tryConnect(HUB);
 $('obdOff').onclick=()=>OBD.disconnect();$('hubOff').onclick=()=>HUB.disconnect();
 $('demoSw').onclick=()=>{if(demo){if(!hasBT){$('btinfo').hidden=false;return}exitDemo()}else{OBD.disconnect();HUB.disconnect();enterDemo()}save()};
@@ -870,7 +916,7 @@ let gRebuild=0;const rebuildSoon=()=>{clearTimeout(gRebuild);gRebuild=setTimeout
 ['ubo','tcool','tiat','tboost'].forEach(id=>$(id).addEventListener('input',rebuildSoon));$('ubo').addEventListener('change',rebuildSoon);
 // mulai
 buildGauges();
-if(demo)enterDemo();else TPMSD.restore();
+if(demo)enterDemo();else{TPMSD.restore();AUTO.run()}
 render();
 requestAnimationFrame(frame);
 setInterval(render,200);
