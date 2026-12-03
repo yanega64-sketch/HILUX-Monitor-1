@@ -269,6 +269,18 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="row"><span>Mode tanpa internet</span><span class="mono" id="iOffline">-</span></div>
         <div class="row"><span>Kecepatan layar (animasi)</span><span class="mono" id="iFps">-</span></div>
       </div>
+      <div class="card" style="grid-column:1/-1">
+        <h2>Laporan masalah</h2>
+        <p class="note">Jika ada yang tidak berfungsi: hidupkan mesin, sambungkan OBD/Hub, ketuk <b>Jalankan tes lengkap</b>, lalu <b>Salin laporan</b> dan tempel di chat. Laporan berisi status aplikasi, jawaban mentah ECU, data sensor, dan log — tanpa PIN dan tanpa lokasi.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn pri" id="repTest">Jalankan tes lengkap</button>
+          <button class="btn pri" id="repCopy">Salin laporan</button>
+          <button class="btn" id="repSave">Unduh .txt</button>
+          <button class="btn" id="repClear">Hapus log</button>
+          <span class="note" id="repInfo"></span>
+        </div>
+        <textarea id="repText" readonly aria-label="Isi laporan" style="width:100%;height:200px;margin-top:10px;background:#0a0d0f;color:#b7e9ef;border:1px solid var(--line);border-radius:12px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace"></textarea>
+      </div>
       <div class="card">
         <h2>Perekam data</h2>
         <p class="note">Merekam semua data mesin dan ban setiap 1 detik, lalu bisa diunduh sebagai file CSV (dibuka di Excel/Numbers).</p>
@@ -390,8 +402,17 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const logLines=[];
-function log(s){const t=new Date().toTimeString().slice(0,8);logLines.push(t+'  '+s);if(logLines.length>200)logLines.shift();const el=$('log');if(el){el.textContent=logLines.slice(-60).join('\n');el.scrollTop=el.scrollHeight}}
+const APP_VER='2026.12.03';
+// Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
+const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
+let logSaveT=0;
+function log(s){const d=new Date(),t=d.toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,8);
+  logLines.push(t+'  '+s);if(logLines.length>400)logLines.splice(0,logLines.length-400);
+  const el=$('log');if(el){el.textContent=logLines.slice(-60).join('\n');el.scrollTop=el.scrollHeight}
+  clearTimeout(logSaveT);logSaveT=setTimeout(()=>{try{localStorage.setItem('hilux.log',JSON.stringify(logLines))}catch(e){}},1000)}
+window.addEventListener('error',e=>log('ERROR: '+(e.message||e)+(e.lineno?' @'+e.lineno:'')));
+window.addEventListener('unhandledrejection',e=>log('ERROR (promise): '+((e.reason&&e.reason.message)||e.reason)));
+log('Aplikasi dibuka · versi '+APP_VER);
 const boost=()=>V.map!=null?V.map-(V.baro??101.3):null;
 
 // ---------- parser ELM327 ----------
@@ -523,10 +544,13 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         for(const pid of list){if(!alive())return;
           try{const val=await this.q(pid);V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
             if(pid===PP)V.pedal=pedalPct(val,pid);
+            if(pid===0x0D){SPD.obdT=Date.now();SPD.src='obd'}
             if(pid===BPP){if(EST){const m=estMap();if(m!=null)V.map=m}else V.map=val;const b=boost();if(b!=null&&b>peak)peak=b}}
           catch(e){this.fails[pid]=(this.fails[pid]||0)+1;if(this.fails[pid]>=8){this.off.add(pid);log('PID '+h2(pid)+' dimatikan (tidak ada data)')}}}
         if(!list.length)await sleep(500);else if(!ok)empty++;else empty=0;
         if(empty>=3){for(const k in V)delete V[k];empty=0;this.live=false;await this.ecu(g)}
+        if(this.off.size&&Date.now()-(this.offRetry||0)>30000){this.offRetry=Date.now();
+          for(const p of this.off){this.fails[p]=0}log('Mencoba ulang PID: '+[...this.off].map(h2).join(', '));this.off.clear()}
         cycle++;const dt=(Date.now()-t0)/1000;if(dt>=2){this.rate=cnt/dt;t0=Date.now();cnt=0}
         await sleep(10);
       }
@@ -822,7 +846,8 @@ function drawLive(dt){
     if(g.boost)setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}
   const hasPedal=S.has(0x5A)||S.has(0x49);
   for(const x of T){const t=TEL[x[0]];
-    t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):(S.size>0&&!S.has(x[4]));
+    t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):x[0]==='spd'?false:(S.size>0&&!S.has(x[4]));
+    if(x[0]==='spd')setT(t.u,SPD.src==='gps'?'km/j · GPS':'km/j');
     let rv=live?V[x[0]]:null,dp=x[3];
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
@@ -835,6 +860,16 @@ function frame(now){const raw=Math.max(0,(now-lastFrame)/1000),dt=Math.min(0.1,r
   drawLive(dt);
   fpsN++;if(now-fpsT>=1000){fps=fpsN*1000/(now-fpsT);fpsN=0;fpsT=now}
   requestAnimationFrame(frame)}
+
+// ---------- kecepatan cadangan dari GPS iPad ----------
+// Dipakai otomatis jika ECU tidak mengirim kecepatan (PID 010D) lebih dari 5 detik.
+const SPD={obdT:0,src:null,gps:null,gpsT:0,watch:null,err:null};
+function gpsStart(){if(SPD.watch!=null||!navigator.geolocation)return;
+  try{SPD.watch=navigator.geolocation.watchPosition(p=>{const v=p.coords.speed;SPD.gps=v!=null&&v>=0?v*3.6:(SPD.gps??null);SPD.gpsT=Date.now();SPD.err=null},
+    e=>{SPD.err=e.message||'izin lokasi ditolak';log('GPS: '+SPD.err)},{enableHighAccuracy:true,maximumAge:1000,timeout:15000});log('GPS kecepatan cadangan aktif')}catch(e){SPD.err=e.message}}
+function speedTick(){if(demo||!obdLive())return;const now=Date.now();
+  if(now-SPD.obdT>5000){gpsStart();
+    if(SPD.gps!=null&&now-SPD.gpsT<10000){V.spd=SPD.gps;SPD.src='gps'}else if(SPD.src==='gps'){delete V.spd;SPD.src=null}}}
 
 // ---------- fitur informatif: perjalanan, tren, saran mesin, riwayat, perekam ----------
 const nowS=()=>performance.now()/1000;
@@ -929,7 +964,7 @@ const DTC_ID={P0087:'Tekanan fuel rail terlalu rendah',P0088:'Tekanan fuel rail 
 delete DTC_ID.P1101;
 const dtcText=c=>DTC_ID[c]||({P:'Powertrain (mesin/transmisi)',C:'Chassis',B:'Body',U:'Jaringan/komunikasi'}[c[0]]||'')+(c[1]==='1'||c[1]==='3'?' · kode khusus pabrikan':'');
 
-function featTick(){tripTick();trendSample();recTick();
+function featTick(){speedTick();tripTick();trendSample();recTick();
   const c=$('clock');if(c)c.textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
   setH($('advice'),advice().map(([col,txt])=>`<div class="adv" style="--c:${col}">${esc(txt)}</div>`).join(''));
   setH($('trip'),tripHTML());$('recInfo').textContent=(REC.on?'● merekam · ':'')+REC.rows.length+' baris';
@@ -1011,7 +1046,7 @@ const TABS=[['dash','Dasbor','M4 15a8 8 0 1 1 16 0M12 15l4-5'],['ban','Ban','M12
 $('tabs').innerHTML=TABS.map(([k,l,d])=>`<button role="tab" data-v="${k}" aria-label="${l}" aria-selected="${k==='dash'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</button>`).join('');
 function show(k){if(!TABS.some(x=>x[0]===k))k='dash';document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+k));
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===k));window.scrollTo(0,0)}
-function nav(k){show(k);try{history.replaceState(null,'','#'+k)}catch(_){location.hash=k}}
+function nav(k){show(k);if(k==='diag')setTimeout(repBuild,0);try{history.replaceState(null,'','#'+k)}catch(_){location.hash=k}}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)nav(b.dataset.v)};
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));show(location.hash.slice(1));
 
@@ -1071,6 +1106,40 @@ $('recBtn').onclick=()=>{REC.on=!REC.on;log(REC.on?'Perekam data mulai':'Perekam
 $('recSave').onclick=()=>{if(!REC.rows.length){$('recInfo').textContent='Belum ada data';return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([recCSV()],{type:'text/csv'}));a.download='hilux-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
 $('recCopy').onclick=async()=>{try{await navigator.clipboard.writeText(recCSV());$('recInfo').textContent='CSV disalin'}catch(e){$('recInfo').textContent='Gagal menyalin'}};
+// laporan masalah
+const REP={tests:[]};
+const REP_CMDS=['ATI','ATRV','ATDP','0100','0120','0140','0160','010C','010D','0105','010F','010B','0170','0187','0110','0133','0142','0111','0149','015A','012F','015E','015C','0123'];
+async function repRunTests(){const info=$('repInfo');if(!obdLive()){info.textContent='Sambungkan OBD dulu (atau aktifkan mode demo)';return}
+  $('repTest').disabled=true;REP.tests=[];
+  for(let i=0;i<REP_CMDS.length;i++){const c=REP_CMDS[i];info.textContent=`Menguji ${c} (${i+1}/${REP_CMDS.length})…`;
+    let r;try{r=ELM.flat(await cmdRun(c))}catch(e){r='! '+e.message}REP.tests.push([c,r]);}
+  info.textContent='Tes selesai. Ketuk "Salin laporan".';log('Tes lengkap selesai ('+REP_CMDS.length+' perintah)');$('repTest').disabled=false;repBuild()}
+function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed(d);
+  const c=TPMSD.caps();
+  L.push('=== LAPORAN HILUX MONITOR ===','Versi: '+APP_VER+' · '+new Date().toLocaleString('id-ID'),'Browser: '+navigator.userAgent,
+    'Alamat: '+location.origin+location.pathname,'Layar: '+innerWidth+'x'+innerHeight+(innerWidth<=560?' (mode ringkas)':'')+' · fps '+Math.round(fps||0),
+    'Mode: '+(demo?'DEMO':'data asli')+' · online: '+navigator.onLine+' · offline-mode: '+(typeof offState==='string'?offState:'-'),
+    'Web Bluetooth: '+c.bt+' · requestLEScan: '+c.scan+' · watchAdvertisements: '+c.watch+' · getDevices: '+c.getDevices,'');
+  L.push('--- OBD ---','Status: '+OBD.state+' · live: '+OBD.live,'Perangkat: '+(cfg.obdDev?cfg.obdDev.name:'-')+' · UUID kustom: '+(cfg.obdSvc||'-'),
+    'Adapter: '+(OBD.info||'-')+' · Protokol: '+(OBD.proto||'-'),'Kecepatan data: '+f(OBD.rate)+'/dtk',
+    'PID didukung: '+([...OBD.supported].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan: '+([...OBD.off].map(h2).join(' ')||'-'),
+    'Sumber boost: '+(cfg.bsrc||'auto')+' → '+(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp||0x0B))+' · mesin '+(cfg.eng||'1GD')+' · VE '+(cfg.ve||0.88),
+    'Sumber pedal: '+(OBD.pp?'01'+h2(OBD.pp):'throttle 0111')+' · Sumber kecepatan: '+(SPD.src||'-')+(SPD.err?' (GPS: '+SPD.err+')':''),'');
+  L.push('--- Nilai saat ini ---',Object.keys(V).sort().map(k=>k+'='+f(V[k],2)).join('  ')||'-','Boost: '+f(boost(),1)+' kPa · puncak '+f(peak,1),'');
+  L.push('--- Hub & TPMS ---','Hub: '+HUB.state+' · perangkat: '+(cfg.hubDev?cfg.hubDev.name:'-')+' · output: '+aux.out.map(x=>x?1:0).join(''),'TPMS langsung: '+TPMSD.state);
+  for(const [id,x] of Object.entries(tires)){const pos=Object.keys(cfg.assign).find(k=>cfg.assign[k]===id)||'-';
+    L.push(`  ${pos} ${id} ${x.fmt} ${f(x.p)} kPa ${f(x.t,0)}°C bat ${x.b??(x.bv!=null?x.bv+'V':'-')} rssi ${x.rssi} ${Math.round((Date.now()-x.seen)/1000)} dtk lalu${x.alarm?' ALARM':''}`)}
+  if(!Object.keys(tires).length)L.push('  (tidak ada sensor terdeteksi)');
+  L.push('','--- Tes lengkap ECU ---');if(REP.tests.length)for(const [c2,r] of REP.tests)L.push(c2.padEnd(5)+' → '+r);else L.push('(belum dijalankan)');
+  L.push('','--- Riwayat peringatan ---',...(ALOG.length?ALOG.slice(-30):['(kosong)']));
+  L.push('','--- Log (150 baris terakhir) ---',...logLines.slice(-150));
+  const txt=L.join('\n');$('repText').value=txt;return txt}
+$('repTest').onclick=repRunTests;
+$('repCopy').onclick=async()=>{const t=repBuild();try{await navigator.clipboard.writeText(t);$('repInfo').textContent='Laporan disalin — tempel di chat Claude'}
+  catch(e){const ta=$('repText');ta.focus();ta.select();$('repInfo').textContent='Teks sudah dipilih — ketuk Salin/Copy secara manual'}};
+$('repSave').onclick=()=>{const t=repBuild();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='hilux-laporan-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
+let repClrArm=0;$('repClear').onclick=e=>{if(Date.now()-repClrArm>4000){repClrArm=Date.now();e.currentTarget.textContent='Ketuk lagi untuk menghapus';setTimeout(()=>{$('repClear').textContent='Hapus log'},4000);return}
+  logLines.length=0;try{localStorage.removeItem('hilux.log')}catch(_){}REP.tests=[];repClrArm=0;e.currentTarget.textContent='Hapus log';log('Log dihapus');repBuild()};
 // gaya gauge
 $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
