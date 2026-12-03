@@ -319,6 +319,9 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="row"><span>Adapter OBD: <b id="obdSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="obdBtn">Hubungkan OBD</button><button class="btn" id="obdOff">Putuskan</button></span></div>
         <div class="row"><span>Hilux Hub (Aux + TPMS): <b id="hubSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="hubBtn">Hubungkan Hub</button><button class="btn" id="hubOff">Putuskan</button></span></div>
         <div class="row"><span>Mode offline (tanpa internet)</span><b id="offSt">-</b></div>
+        <div class="row"><span>Kamera otomatis saat gigi R</span><button class="sw" role="switch" aria-checked="true" id="camAutoSw" aria-label="Kamera otomatis saat gigi mundur"></button></div>
+        <div class="row"><span>Deteksi gigi R dari sinyal kamera (tanpa Hub)<br><span class="note" id="revSt">-</span></span><span style="display:flex;gap:8px;align-items:center"><button class="btn" id="camCal">Kalibrasi</button><button class="sw" role="switch" aria-checked="false" id="camVidSw" aria-label="Deteksi gigi mundur dari sinyal kamera"></button></span></div>
+        <p class="note">Deteksi sinyal kamera: karena kamera mundur hanya hidup saat lampu mundur menyala, aplikasi memantau gambar capture card — ada gambar = gigi R. Kalibrasi: pastikan gigi BUKAN R (kamera mati), lalu ketuk “Kalibrasi”. Jika Hub terpasang, sinyal kabel lampu mundur dari Hub juga tetap dipakai.</p>
         <div class="row"><span>Mode demo (data simulasi)</span><button class="sw" role="switch" aria-checked="false" id="demoSw" aria-label="Mode demo"></button></div>
         <p class="note">Setiap kali halaman dibuka, ketuk “Hubungkan” sekali untuk tiap perangkat. Begitulah aturan keamanan Bluetooth di browser.</p>
       </div>
@@ -372,6 +375,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
   </div>
 </div>
 
+<video id="camWatch" playsinline autoplay muted aria-hidden="true" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Kamera mundur" hidden>
   <video id="camVid" playsinline autoplay muted></video>
   <svg class="guide" id="camGuide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -649,7 +653,8 @@ const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3
     try{const tp=await s.getCharacteristic(this.TP);tp.addEventListener('characteristicvaluechanged',e=>this.onTpms(e.target.value));await tp.startNotifications();log('Hub: penerus TPMS aktif')}
     catch(e){log('Hub: firmware tanpa TPMS (karakteristik A0B10004 tidak ada)')}
     this.ok=true;this.set('Terhubung');log('Hub terhubung')},
-  onState(dv){if(dv.byteLength<1)return;const m=dv.getUint8(0);aux.out=aux.out.map((_,i)=>!!(m&(1<<i)));render()},
+  onState(dv){if(dv.byteLength<1)return;const m=dv.getUint8(0);aux.out=aux.out.map((_,i)=>!!(m&(1<<i)));
+    if(dv.byteLength>=4){this.revSupported=true;const r=dv.getUint8(3)===1;if(r!==this.reverse){this.reverse=r;revUpdate('hub')}}render()},
   onTpms(dv){if(dv.byteLength<14)return;const fmt=dv.getUint8(0);let id='';for(let i=1;i<=6;i++)id+=h2(dv.getUint8(i));
     const raw=dv.getUint8(11);
     tires[id]={id,fmt:fmt===1?'ZEEPIN/TP630':fmt===2?'BR':'Format '+fmt,p:dv.getUint16(7,true)/10,t:dv.getInt16(9,true)/10,
@@ -1041,7 +1046,7 @@ function render(){
   $('auxchip').textContent=demo?'Hub (demo)':HUB.ok?'Hilux Hub terhubung':'Hub belum terhubung';$('auxchip').style.setProperty('--c',hubOk()?'var(--gr)':'#8a979e');
   $('modeLbl').textContent=demo?'Mode demo · data simulasi':'Data langsung dari kendaraan';
   $('scen').hidden=!demo;document.querySelectorAll('.demoOnly').forEach(e=>e.hidden=!demo);
-  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;autoBar();$('offSt').textContent=(navigator.onLine===false?'Offline · ':'')+(typeof offState==='string'?offState:'-');$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
+  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;{const el=$('revSt');if(el)el.textContent=cfg.camVid?REV.last:'mati'}autoBar();$('offSt').textContent=(navigator.onLine===false?'Offline · ':'')+(typeof offState==='string'?offState:'-');$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
   $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
   $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
   $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iFps').textContent=fps?Math.round(fps)+' fps'+(fps<40?' (dibatasi browser)':''):'-';$('iBsrc').textContent=demo?'demo':OBD.live?(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp))+((cfg.bsrc||'auto')==='auto'?' (otomatis)':' (manual)'):'-';$('iOffline').textContent=offlineState;$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
@@ -1194,7 +1199,7 @@ function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed
     'Sumber boost: '+(cfg.bsrc||'auto')+' → '+(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp||0x0B))+' · mesin '+(cfg.eng||'1GD')+' · VE '+(cfg.ve||0.88),
     'Sumber BBM: '+((fuelRate()||{}).src||'-')+' · koreksi '+(cfg.fuelK||1)+' · Sumber pedal: '+(OBD.pp?'01'+h2(OBD.pp):'throttle 0111')+' · Sumber kecepatan: '+(SPD.src||'-')+(SPD.err?' (GPS: '+SPD.err+')':''),'');
   L.push('--- Nilai saat ini ---',Object.keys(V).sort().map(k=>k+'='+f(V[k],2)).join('  ')||'-','Boost: '+f(boost(),1)+' kPa · puncak '+f(peak,1),'');
-  L.push('--- Hub & TPMS ---','Hub: '+HUB.state+' · perangkat: '+(cfg.hubDev?cfg.hubDev.name:'-')+' · output: '+aux.out.map(x=>x?1:0).join(''),'TPMS langsung: '+TPMSD.state);
+  L.push('--- Hub & TPMS ---','Hub: '+HUB.state+' · sensor gigi R: '+(HUB.revSupported?(HUB.reverse?'R':'bukan R'):'tidak ada (firmware lama/belum terpasang)')+' · kamera otomatis: '+(cfg.camAuto!==false)+' · deteksi sinyal kamera: '+(cfg.camVid?REV.last:'mati')+' · perangkat: '+(cfg.hubDev?cfg.hubDev.name:'-')+' · output: '+aux.out.map(x=>x?1:0).join(''),'TPMS langsung: '+TPMSD.state);
   for(const [id,x] of Object.entries(tires)){const pos=Object.keys(cfg.assign).find(k=>cfg.assign[k]===id)||'-';
     L.push(`  ${pos} ${id} ${x.fmt} ${f(x.p)} kPa ${f(x.t,0)}°C bat ${x.b??(x.bv!=null?x.bv+'V':'-')} rssi ${x.rssi} ${Math.round((Date.now()-x.seen)/1000)} dtk lalu${x.alarm?' ALARM':''}`)}
   if(!Object.keys(tires).length)L.push('  (tidak ada sensor terdeteksi)');
@@ -1217,7 +1222,10 @@ async function camList(){try{const ds=(await navigator.mediaDevices.enumerateDev
 async function camStart(id){camStop();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('Browser ini tidak mengizinkan halaman web membuka kamera.');log('Kamera: getUserMedia tidak tersedia');return}
   camMsg('Membuka kamera…');
-  try{CAM.stream=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id}}:{width:{ideal:1280}},audio:false});
+  try{const tr0=CAM.stream&&CAM.stream.getVideoTracks()[0],curId=tr0&&tr0.getSettings().deviceId;
+    if(!CAM.stream||(id&&id!==curId)){if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());
+      CAM.stream=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id}}:{width:{ideal:1280}},audio:false});
+      $('camWatch').srcObject=CAM.stream;$('camWatch').play().catch(()=>{})}
     const v=$('camVid');v.srcObject=CAM.stream;await v.play().catch(()=>{});
     const ds=await camList();const tr=CAM.stream.getVideoTracks()[0],cur=tr&&tr.getSettings().deviceId;
     // pertama kali: pilih kamera eksternal (bukan kamera depan/belakang iPad) bila ada
@@ -1225,14 +1233,48 @@ async function camStart(id){camStop();
     if(cur){$('camSel').value=cur;cfg.camId=cur;save()}
     const st=tr?tr.getSettings():{};camMsg('');log('Kamera: '+(tr?tr.label:'?')+' '+(st.width||'?')+'×'+(st.height||'?')+' · '+ds.length+' kamera terdeteksi')}
   catch(e){camMsg('Kamera tidak bisa dibuka: '+(e.name==='NotAllowedError'?'izin kamera ditolak (izinkan kamera untuk Bluefy di Pengaturan iPad)':e.name==='NotFoundError'?'tidak ada kamera terdeteksi — periksa capture card':e.message));log('Kamera gagal: '+e.name+' '+e.message)}}
-function camStop(){if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null}$('camVid').srcObject=null}
+function camStop(){if(CAM.stream&&!REV.watching){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;$('camWatch').srcObject=null}$('camVid').srcObject=null}
 function camOpen(){$('cam').hidden=false;$('camVid').classList.toggle('mir',!!cfg.camMirror);$('camGuide').classList.toggle('off',cfg.camGuide===false);camStart(cfg.camId||null)}
 function camClose(){camStop();$('cam').hidden=true}
-$('camOpen').onclick=camOpen;$('camClose').onclick=camClose;
+// buka kamera otomatis saat gigi mundur (sinyal dari Hilux Hub)
+let camAutoOpened=false,revOffT=0;
+function onReverse(r){logKey('Gigi mundur: '+(r?'MASUK (R)':'keluar'));if(cfg.camAuto===false)return;
+  clearTimeout(revOffT);
+  if(r){if($('cam').hidden){camAutoOpened=true;camOpen()}}
+  else if(camAutoOpened){revOffT=setTimeout(()=>{if(!(HUB.reverse||REV.vid)&&!$('cam').hidden){camClose()}camAutoOpened=false},2500)}}
+$('camOpen').onclick=()=>{camAutoOpened=false;camOpen()};$('camClose').onclick=()=>{camAutoOpened=false;camClose()};
+$('camAutoSw').setAttribute('aria-checked',cfg.camAuto!==false);$('camAutoSw').onclick=e=>{cfg.camAuto=cfg.camAuto===false;save();e.currentTarget.setAttribute('aria-checked',cfg.camAuto!==false)};
 $('camSel').onchange=e=>{cfg.camId=e.target.value;save();camStart(cfg.camId)};
 $('camMirror').onclick=()=>{cfg.camMirror=!cfg.camMirror;save();$('camVid').classList.toggle('mir',cfg.camMirror)};
 $('camGuideBtn').onclick=()=>{cfg.camGuide=cfg.camGuide===false;save();$('camGuide').classList.toggle('off',cfg.camGuide===false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('cam').hidden)camClose()});
+// deteksi gigi R dari sinyal kamera (tanpa Hub): kamera mundur hanya hidup saat lampu mundur menyala
+const REV={comb:false,vid:false,watching:false,hits:0,miss:0,cv:null,last:'mati'};
+function revUpdate(src){const r=!!HUB.reverse||REV.vid;if(r===REV.comb)return;REV.comb=r;log('Sumber gigi R: '+src);onReverse(r)}
+async function revWatchStart(){if(REV.watching||!cfg.camVid||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;REV.watching=true;REV.last='membuka capture card…';
+  try{if(!CAM.stream)CAM.stream=await navigator.mediaDevices.getUserMedia({video:cfg.camId?{deviceId:{exact:cfg.camId}}:true,audio:false});
+    const w=$('camWatch');w.srcObject=CAM.stream;await w.play().catch(()=>{});logKey('Pemantau sinyal kamera aktif')}
+  catch(e){REV.watching=false;REV.last='kamera tidak bisa dibuka ('+e.name+')';log('Pemantau kamera gagal: '+e.name)}}
+function revWatchStop(){REV.watching=false;REV.last='mati';if(REV.vid){REV.vid=false;revUpdate('video')}
+  if($('cam').hidden&&CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;$('camWatch').srcObject=null}}
+function frameSig(){const v=$('camWatch');if(!v.videoWidth)return null;
+  if(!REV.cv){REV.cv=document.createElement('canvas');REV.cv.width=32;REV.cv.height=18}
+  const x=REV.cv.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,32,18);const d=x.getImageData(0,0,32,18).data;
+  let r=0,g=0,b=0;const n=d.length/4,L=new Float32Array(n);for(let i=0,j=0;i<d.length;i+=4,j++){r+=d[i];g+=d[i+1];b+=d[i+2];L[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2]}
+  let m=0;for(const v2 of L)m+=v2;m/=n;let sd=0;for(const v2 of L)sd+=(v2-m)*(v2-m);sd=Math.sqrt(sd/n);return{m,sd,r:r/n,g:g/n,b:b/n}}
+function revTick(){if(!cfg.camVid){if(REV.watching)revWatchStop();return}
+  if(!REV.watching){revWatchStart();return}
+  const f=frameSig();if(!f){REV.last='menunggu gambar dari capture card…';return}
+  const B=cfg.camBase;const live=B?(Math.abs(f.r-B.r)+Math.abs(f.g-B.g)+Math.abs(f.b-B.b)>45||Math.abs(f.sd-B.sd)>14):(f.m>18&&f.sd>16);
+  if(live){REV.hits++;REV.miss=0}else{REV.miss++;REV.hits=0}
+  REV.last=(live?'ada gambar kamera → gigi R':'tidak ada sinyal → bukan R')+` · variasi ${Math.round(f.sd)} · terang ${Math.round(f.m)}`+(B?' · terkalibrasi':' · belum kalibrasi');
+  if(REV.hits>=2&&!REV.vid){REV.vid=true;revUpdate('video')}
+  if(REV.miss>=6&&REV.vid){REV.vid=false;revUpdate('video')}}
+setInterval(revTick,400);
+$('camVidSw').setAttribute('aria-checked',!!cfg.camVid);
+$('camVidSw').onclick=e=>{cfg.camVid=!cfg.camVid;save();e.currentTarget.setAttribute('aria-checked',!!cfg.camVid);if(!cfg.camVid)revWatchStop();log('Deteksi sinyal kamera: '+(cfg.camVid?'aktif':'mati'))};
+$('camCal').onclick=()=>{const f=frameSig();if(!f){REV.last='Aktifkan deteksi sinyal kamera dulu, tunggu sampai ada gambar';return}
+  cfg.camBase={r:f.r,g:f.g,b:f.b,sd:f.sd};save();logKey('Kalibrasi No Signal: terang '+Math.round(f.m)+' variasi '+Math.round(f.sd));REV.last='Kalibrasi tersimpan'};
 // gaya gauge
 $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
