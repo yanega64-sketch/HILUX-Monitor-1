@@ -331,6 +331,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="field"><label for="bsrc">Sumber data boost</label><select id="bsrc"></select></div>
         <div class="field"><label for="eng">Mesin (untuk estimasi boost)</label><select id="eng"><option value="1GD">1GD-FTV 2.8 L</option><option value="2GD">2GD-FTV 2.4 L</option></select></div>
         <div class="field"><label for="ve">Faktor koreksi estimasi (VE, 0,6–1,1)</label><input type="number" id="ve" step="0.01" min="0.6" max="1.1"></div>
+        <div class="field"><label for="fuelK">Koreksi estimasi BBM (faktor, 0,5–2)</label><input type="number" id="fuelK" step="0.01" min="0.5" max="2"></div>
         <div class="field"><label for="uti">Satuan tekanan ban</label><select id="uti"><option>psi</option><option>bar</option><option>kPa</option></select></div>
         <div class="field"><span>Bunyi saat ada peringatan</span><button class="sw" role="switch" aria-checked="true" id="snd" aria-label="Bunyi peringatan"></button></div>
         <div class="field"><label for="pin">PIN Hub (4 digit)</label><input type="text" id="pin" inputmode="numeric" maxlength="4"></div>
@@ -406,12 +407,17 @@ const APP_VER='2026.12.03';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
+let lastLogMsg='',lastLogN=0;
+const keyLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.keylog')||'[]')}catch(e){return[]}})();
+// log penting (koneksi & protokol) disimpan terpisah agar tidak tenggelam oleh pesan berulang
+function logKey(s){log(s);const d=new Date();keyLines.push(d.toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,8)+'  '+s);
+  if(keyLines.length>80)keyLines.splice(0,keyLines.length-80);try{localStorage.setItem('hilux.keylog',JSON.stringify(keyLines))}catch(e){}}
 function log(s){const d=new Date(),t=d.toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,8);
-  logLines.push(t+'  '+s);if(logLines.length>400)logLines.splice(0,logLines.length-400);
+  if(s===lastLogMsg&&logLines.length){lastLogN++;logLines[logLines.length-1]=t+'  '+s+'  (×'+lastLogN+')'}else{lastLogMsg=s;lastLogN=1;logLines.push(t+'  '+s)}if(logLines.length>400)logLines.splice(0,logLines.length-400);
   const el=$('log');if(el){el.textContent=logLines.slice(-60).join('\n');el.scrollTop=el.scrollHeight}
   clearTimeout(logSaveT);logSaveT=setTimeout(()=>{try{localStorage.setItem('hilux.log',JSON.stringify(logLines))}catch(e){}},1000)}
 window.addEventListener('error',e=>log('ERROR: '+(e.message||e)+(e.lineno?' @'+e.lineno:'')));
-window.addEventListener('unhandledrejection',e=>log('ERROR (promise): '+((e.reason&&e.reason.message)||e.reason)));
+window.addEventListener('unhandledrejection',e=>{const m=(e.reason&&e.reason.message)||String(e.reason);if(m==='terputus'){e.preventDefault();return}log('ERROR (promise): '+m)});
 log('Aplikasi dibuka · versi '+APP_VER);
 const boost=()=>V.map!=null?V.map-(V.baro??101.3):null;
 
@@ -504,7 +510,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       throw new Error('Layanan UART adapter tidak dikenali. Lihat Pengaturan → "UUID service OBD kustom".')}
     this.n.addEventListener('characteristicvaluechanged',e=>this.onData(e.target.value));
     await this.n.startNotifications();
-    log('Terhubung ke '+(this.dev.name||'adapter'));
+    logKey('Terhubung ke '+(this.dev.name||'adapter'));
     this.session(g);
   },
   onData(dv){this.buf+=new TextDecoder().decode(dv);const i=this.buf.indexOf('>');
@@ -529,7 +535,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       log('ATZ → '+ELM.flat(await this.send('ATZ',4000).catch(()=>'')));
       await sleep(500);
       for(const c of['ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0']){log(c+' → '+ELM.flat(await this.send(c)))}
-      this.info=ELM.flat(await this.send('ATI').catch(()=>''));
+      this.info=ELM.flat(await this.send('ATI').catch(()=>''));logKey('Adapter: '+(this.info||'(tidak menjawab ATI)'));
       await this.ecu(g);
       let cycle=0,empty=0,t0=Date.now(),cnt=0;
       while(alive()){
@@ -556,29 +562,50 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       }
     }catch(e){if(g!==this.gen)return;log('Sesi error: '+e.message);this.set('Error, mencoba ulang…');await sleep(4000);if(g===this.gen&&this.w)this.session(g)}
   },
+  // Hubungi ECU. Banyak adapter klon gagal di deteksi otomatis (ATSP0), jadi bila gagal
+  // aplikasi mencoba tiap protokol satu per satu (Hilux = CAN 11-bit 500k / ATSP6) dengan batas waktu jawab panjang,
+  // lalu mengingat protokol yang berhasil untuk koneksi berikutnya.
   async ecu(g){
+    const P=[['6','CAN 11-bit 500k'],['8','CAN 11-bit 250k'],['7','CAN 29-bit 500k'],['9','CAN 29-bit 250k'],['3','ISO 9141-2'],['5','KWP2000 cepat'],['4','KWP2000 5-baud'],['0','otomatis']];
+    const name=pn=>(P.find(x=>x[0]===pn)||[0,'otomatis'])[1];
+    let round=0;
     while(g===this.gen&&this.w){
-      this.live=false;this.set('Menghubungi ECU… (kunci kontak ON)');
-      const r=await this.send('0100',15000).catch(()=>'');
-      const all=ELM.supported(r,0);
-      if(all.size){let base=0x20;
-        while(all.has(base)&&base<0xE0){const more=ELM.supported(await this.send('01'+h2(base),3000).catch(()=>''),base);if(!more.size)break;more.forEach(x=>all.add(x));base+=0x20}
-        this.supported=all;this.off.clear();this.fails={};
-        this.proto=ELM.flat(await this.send('ATDP').catch(()=>''));
-        if(all.has(0x33)){try{V.baro=await this.q(0x33)}catch(e){}}
-        else{try{const rpm=await this.q(0x0C);if(rpm<100&&all.has(0x0B)){const m=await this.q(0x0B);if(m>60)V.baro=m}}catch(e){}}
-        log('ECU OK · '+this.proto+' · '+all.size+' PID');
-        this.live=true;this.set('Terhubung');return;
+      this.live=false;
+      const first=cfg.obdProto&&cfg.obdProto!=='0'?[[cfg.obdProto,name(cfg.obdProto)]]:[['0','otomatis']];
+      const list=round===0?first:P;
+      for(const [pn,nm] of list){
+        if(g!==this.gen||!this.w)return;
+        this.set(`Menghubungi ECU · protokol ${nm}${round?` (putaran ${round})`:''}`);
+        await this.send('ATPC',2000).catch(()=>'');
+        await this.send('ATSP'+pn,2000).catch(()=>'');
+        await this.send('ATAT0',2000).catch(()=>'');await this.send('ATSTFF',2000).catch(()=>'');
+        const r=await this.send('0100',pn==='4'||pn==='0'?20000:8000).catch(e=>'! '+e.message);
+        logKey(`ATSP${pn} (${nm}) · 0100 → ${ELM.flat(r)||'(kosong)'}`);
+        const all=ELM.supported(r,0);
+        if(all.size){let base=0x20;
+          while(all.has(base)&&base<0xE0){const more=ELM.supported(await this.send('01'+h2(base),3000).catch(()=>''),base);if(!more.size)break;more.forEach(x=>all.add(x));base+=0x20}
+          await this.send('ATAT1',2000).catch(()=>'');
+          this.supported=all;this.off.clear();this.fails={};
+          this.proto=ELM.flat(await this.send('ATDP').catch(()=>''));
+          const dpn=ELM.flat(await this.send('ATDPN').catch(()=>'')).replace(/[^0-9A-C]/gi,'').slice(-1);
+          if(dpn&&dpn!=='0'){cfg.obdProto=dpn;save()}
+          if(all.has(0x33)){try{V.baro=await this.q(0x33)}catch(e){}}
+          else{try{const rpm=await this.q(0x0C);if(rpm<100&&all.has(0x0B)){const m=await this.q(0x0B);if(m>60)V.baro=m}}catch(e){}}
+          logKey('ECU OK · '+this.proto+' · '+all.size+' PID');
+          this.live=true;this.set('Terhubung');return;
+        }
       }
-      log('0100 → '+ELM.flat(r));this.set('ECU belum menjawab, mencoba lagi…');await sleep(4000);
+      round++;
+      this.set('ECU belum menjawab — pastikan kunci kontak ON / mesin hidup. Mencoba lagi…');
+      await sleep(round<3?3000:8000);
     }
   },
   onDisc(){this.gen++;this.live=false;this.w=this.n=null;if(this.pend){clearTimeout(this.pend.t);this.pend.rej(new Error('terputus'));this.pend=null}
-    this.queue.splice(0).forEach(j=>j.rej(new Error('terputus')));for(const k in V)delete V[k];log('Adapter OBD terputus');
+    this.queue.splice(0).forEach(j=>j.rej(new Error('terputus')));for(const k in V)delete V[k];logKey('Adapter OBD terputus');
     if(this.manual||!this.dev){this.set('Belum terhubung');return}
     this.set('Terputus, menyambung ulang…');this.retry()},
   async retry(){for(let i=0;i<60&&!this.manual&&!this.w;i++){await sleep(5000);try{await this.open();return}catch(e){}}},
-  disconnect(){this.manual=true;if(this.dev&&this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
+  disconnect(){this.manual=true;if(!this.dev){this.set('Belum terhubung');return}if(this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
 };
 
 // ---------- Hilux Hub (ESP32: Auxbeam + penerus TPMS) ----------
@@ -610,7 +637,7 @@ const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3
     this.chain=this.chain.then(()=>this.cmd.writeValue(d)).catch(e=>log('Hub tulis gagal: '+e.message))},
   onDisc(){this.ok=false;this.cmd=null;log('Hub terputus');if(this.manual||!this.dev){this.set('Belum terhubung');return}
     this.set('Terputus, menyambung ulang…');(async()=>{for(let i=0;i<60&&!this.manual&&!this.ok;i++){await sleep(5000);try{await this.open();return}catch(e){}}})()},
-  disconnect(){this.manual=true;if(this.dev&&this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
+  disconnect(){this.manual=true;if(!this.dev){this.set('Belum terhubung');return}if(this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
 };
 
 // ---------- TPMS langsung (Web Bluetooth: requestLEScan / watchAdvertisements) ----------
@@ -679,7 +706,7 @@ const SC={idle:{rpm:760,spd:0,load:18,thr:0,boost:2,cool:86,iat:36,rail:32},kota
 let scen='kota',tt=0,leak=null,demoLive=false;
 const sim={rpm:0,spd:0,load:0,thr:0,boost:0,cool:62,iat:33,rail:0,egr:0,oil:70,amb:31,fuel:68,volt:12.4,maf:0,rate:0};
 const DEMO_T={'80EACA10CA8F':['FL',228],'81EACA20B41C':['FR',226],'82EACA30D977':['RL',232],'83EACA4011E2':['RR',231],'80EACA55AA03':['SP',240]};
-const DEMO_SUP=new Set([0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x5A,0x23,0x2C,0x2F,0x33,0x42,0x46,0x5C]);
+const DEMO_SUP=new Set([0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x5A,0x5E,0x23,0x2C,0x2F,0x33,0x42,0x46,0x5C]);
 let demoDtc=['P0299'];
 const ap=(a,b,k)=>a+(b-a)*k,nz=a=>(Math.random()-.5)*a;
 function enterDemo(){demo=true;demoLive=false;for(const k in V)delete V[k];
@@ -848,7 +875,8 @@ function drawLive(dt){
   for(const x of T){const t=TEL[x[0]];
     t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):x[0]==='spd'?false:(S.size>0&&!S.has(x[4]));
     if(x[0]==='spd')setT(t.u,SPD.src==='gps'?'km/j · GPS':'km/j');
-    let rv=live?V[x[0]]:null,dp=x[3];
+    if(x[0]==='rate'){const fr=live?fuelRate():null;t.el.hidden=!fr&&!(S.has(0x5E));setT(t.u,fr&&fr.src==='estimasi'?'L/j · est.':'L/j')}
+    let rv=live?(x[0]==='rate'?(fuelRate()||{}).v??null:V[x[0]]):null,dp=x[3];
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
     t.el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
@@ -873,13 +901,19 @@ function speedTick(){if(demo||!obdLive())return;const now=Date.now();
 
 // ---------- fitur informatif: perjalanan, tren, saran mesin, riwayat, perekam ----------
 const nowS=()=>performance.now()/1000;
+// Laju BBM: dari ECU (015E) bila ada; jika tidak, estimasi dari MAF.
+// Diesel: BBM = udara / AFR. AFR = 14,5 × λ; λ ≈ 1,25 saat beban penuh sampai ≈ 3,75 saat idle (diperkirakan dari beban mesin).
+// Hasil dikali faktor koreksi (Pengaturan) yang bisa dikalibrasi dari pengisian tangki penuh.
+function fuelRate(){if(V.rate!=null&&isFinite(V.rate))return{v:V.rate,src:'ECU'};
+  if(V.maf==null||(V.rpm??0)<300)return null;const load=Math.min(100,Math.max(0,V.load??30));
+  const lambda=1.25+2.5*(1-load/100),gps=V.maf/(14.5*lambda);return{v:gps*3600/835*(cfg.fuelK||1),src:'estimasi'}}
 // Komputer perjalanan (disimpan di browser, bisa di-reset)
 const TRIP=Object.assign({km:0,move:0,eng:0,fuel:0,vmax:0,bmax:null,cmax:null,start:Date.now()},(()=>{try{return JSON.parse(localStorage.getItem('hilux.trip')||'{}')}catch(e){return{}}})());
 let tripLast=nowS(),tripSaved=0;
 function tripTick(){const t=nowS(),dt=Math.min(2,t-tripLast);tripLast=t;if(!obdLive())return;
   const spd=V.spd??0,rpm=V.rpm??0;
   if(rpm>300)TRIP.eng+=dt;if(spd>2){TRIP.move+=dt;TRIP.km+=spd*dt/3600}
-  if(V.rate!=null&&rpm>300)TRIP.fuel+=V.rate*dt/3600;
+  const fr=fuelRate();if(fr&&rpm>300){TRIP.fuel+=fr.v*dt/3600;TRIP.fsrc=fr.src}
   if(spd>TRIP.vmax)TRIP.vmax=spd;const b=boost();if(b!=null&&(TRIP.bmax==null||b>TRIP.bmax))TRIP.bmax=b;
   if(V.cool!=null&&(TRIP.cmax==null||V.cool>TRIP.cmax))TRIP.cmax=V.cool;
   if(t-tripSaved>5){tripSaved=t;try{localStorage.setItem('hilux.trip',JSON.stringify(TRIP))}catch(e){}}}
@@ -889,7 +923,7 @@ function tripHTML(){const avg=TRIP.move>30?TRIP.km/(TRIP.move/3600):null,eco=TRI
   const it=(k,v,u='')=>`<div><div class="k"><span class="lf">${k}</span><span class="ls">${TRS[k]||k}</span></div><div class="v">${v}${u?`<small>${u}</small>`:''}</div></div>`;
   return it('Jarak',TRIP.km.toFixed(1),'km')+it('Waktu mesin hidup',hms(TRIP.eng))+it('Kecepatan rata-rata',avg!=null?avg.toFixed(0):'--','km/j')+it('Kecepatan maks',TRIP.vmax.toFixed(0),'km/j')
    +it('Boost maks',TRIP.bmax!=null?fp(TRIP.bmax,cfg.ubo):'--',cfg.ubo)+it('Suhu air maks',TRIP.cmax!=null?TRIP.cmax.toFixed(0):'--','°C')
-   +it('BBM terpakai',TRIP.fuel>0?TRIP.fuel.toFixed(2):'--','L')+it('Rata-rata BBM',eco!=null?eco.toFixed(1):'--','km/L')}
+   +it('BBM terpakai'+(TRIP.fsrc==='estimasi'?' (est.)':''),TRIP.fuel>0?TRIP.fuel.toFixed(2):'--','L')+it('Rata-rata BBM'+(TRIP.fsrc==='estimasi'?' (est.)':''),eco!=null?eco.toFixed(1):'--','km/L')}
 
 // Tren 5 menit: satu sampel per detik
 const TR={keys:[['boost','Boost'],['cool','Suhu air'],['iat','Intake'],['volt','Tegangan'],['spd','Kecepatan']],sel:'boost',buf:[],last:0};
@@ -1052,10 +1086,20 @@ window.addEventListener('hashchange',()=>show(location.hash.slice(1)));show(loca
 
 // diagnostik
 function termLog(s){const t=$('term');t.textContent+='\n> '+s;t.scrollTop=t.scrollHeight}
+// Simulasi ELM327 untuk mode demo: menjawab semua PID yang ada di DEMO_SUP dari nilai simulasi yang sedang tampil
+const DEMO_ENC={0x04:()=>[V.load*2.55],0x05:()=>[V.cool+40],0x0B:()=>[V.map],0x0C:()=>w16(V.rpm*4),0x0D:()=>[V.spd],0x0F:()=>[V.iat+40],
+  0x10:()=>w16(V.maf*100),0x11:()=>[V.thr*2.55],0x23:()=>w16(V.rail*100),0x2C:()=>[V.egr*2.55],0x2F:()=>[V.fuel*2.55],0x33:()=>[V.baro],
+  0x42:()=>w16(V.volt*1000),0x46:()=>[V.amb+40],0x5A:()=>[V.pedal*2.55],0x5C:()=>[V.oil+40],0x5E:()=>w16(V.rate*20)};
+function w16(v){v=Math.max(0,Math.min(65535,Math.round(v)));return[v>>8,v&255]}
+function demoSupMask(base){const b=[0,0,0,0];for(const p of DEMO_SUP)if(p>base&&p<=base+32){const i=p-base-1;b[i>>3]|=0x80>>(i&7)}
+  if([...DEMO_SUP].some(p=>p>base+32))b[3]|=1;return b}
 function demoElm(c){if(c==='ATRV')return sim.volt.toFixed(1)+'V';if(c==='ATI')return'ELM327 v1.4b';if(c==='ATDP')return'ISO 15765-4 (CAN 11/500)';if(c.startsWith('AT'))return'OK';
-  if(!demoLive)return'NO DATA';if(c==='0100')return'4100BE3EB811';if(c==='03')return demoDtc.length?'43010299':'4300';if(c==='04'){demoDtc=[];return'44'}
-  const m={'010C':()=>{const r=Math.round(V.rpm*4);return'410C'+h2(r>>8)+h2(r&255)},'0105':()=>'4105'+h2(V.cool+40),'010F':()=>'410F'+h2(V.iat+40),'010B':()=>'410B'+h2(V.map),'010D':()=>'410D'+h2(V.spd)};
-  return m[c]?m[c]():/^[0-9A-F]+$/.test(c)?'NO DATA':'?'}
+  if(!demoLive)return'NO DATA';if(c==='03')return demoDtc.length?'43010299':'4300';if(c==='04'){demoDtc=[];return'44'}
+  const mm=/^01([0-9A-F]{2})$/.exec(c);if(!mm)return /^[0-9A-F]+$/.test(c)?'NO DATA':'?';
+  const pid=parseInt(mm[1],16);
+  if(pid%0x20===0){if(pid>0&&!DEMO_SUP.has(pid)&&![...DEMO_SUP].some(p=>p>pid))return'NO DATA';return'41'+h2(pid)+demoSupMask(pid).map(h2).join('')}
+  if(!DEMO_SUP.has(pid)||!DEMO_ENC[pid]||V[PIDS[pid][0]]==null&&pid!==0x5A)return'NO DATA';
+  return'41'+h2(pid)+DEMO_ENC[pid]().map(h2).join('')}
 const cmdRun=c=>demo?Promise.resolve(demoElm(c)):OBD.request(c);
 $('readdtc').onclick=async()=>{const o=$('dtcout');if(!obdLive()){o.innerHTML='<p class="note">Tunggu sampai OBD terhubung.</p>';return}
   o.innerHTML='<p class="note">Membaca…</p>';
@@ -1081,6 +1125,8 @@ $('pin').oninput=e=>{cfg.pin=e.target.value.replace(/\D/g,'').slice(0,4);save()}
 $('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}">Saluran ${i+1}</label><input type="text" id="nm${i}" value="${esc(n)}"></div>`).join('');
 cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
 
+// koreksi BBM
+$('fuelK').value=cfg.fuelK||1;$('fuelK').oninput=e=>{const n=parseFloat(e.target.value);if(n>=0.5&&n<=2){cfg.fuelK=n;save()}};
 // estimasi boost
 $('eng').value=cfg.eng||'1GD';$('eng').onchange=e=>{cfg.eng=e.target.value;save()};
 $('ve').value=cfg.ve||0.88;$('ve').oninput=e=>{const n=parseFloat(e.target.value);if(n>=0.6&&n<=1.1){cfg.ve=n;save()}};
@@ -1116,15 +1162,15 @@ async function repRunTests(){const info=$('repInfo');if(!obdLive()){info.textCon
   info.textContent='Tes selesai. Ketuk "Salin laporan".';log('Tes lengkap selesai ('+REP_CMDS.length+' perintah)');$('repTest').disabled=false;repBuild()}
 function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed(d);
   const c=TPMSD.caps();
-  L.push('=== LAPORAN HILUX MONITOR ===','Versi: '+APP_VER+' · '+new Date().toLocaleString('id-ID'),'Browser: '+navigator.userAgent,
+  L.push('=== LAPORAN HILUX MONITOR ===',...(demo?['!!! MODE DEMO — semua data mesin & ECU di laporan ini SIMULASI, bukan dari mobil !!!']:[]),'Versi: '+APP_VER+' · '+new Date().toLocaleString('id-ID'),'Browser: '+navigator.userAgent,
     'Alamat: '+location.origin+location.pathname,'Layar: '+innerWidth+'x'+innerHeight+(innerWidth<=560?' (mode ringkas)':'')+' · fps '+Math.round(fps||0),
     'Mode: '+(demo?'DEMO':'data asli')+' · online: '+navigator.onLine+' · offline-mode: '+(typeof offState==='string'?offState:'-'),
     'Web Bluetooth: '+c.bt+' · requestLEScan: '+c.scan+' · watchAdvertisements: '+c.watch+' · getDevices: '+c.getDevices,'');
   L.push('--- OBD ---','Status: '+OBD.state+' · live: '+OBD.live,'Perangkat: '+(cfg.obdDev?cfg.obdDev.name:'-')+' · UUID kustom: '+(cfg.obdSvc||'-'),
-    'Adapter: '+(OBD.info||'-')+' · Protokol: '+(OBD.proto||'-'),'Kecepatan data: '+f(OBD.rate)+'/dtk',
-    'PID didukung: '+([...OBD.supported].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan: '+([...OBD.off].map(h2).join(' ')||'-'),
+    'Adapter: '+(OBD.info||'-')+' · Protokol: '+(OBD.proto||'-')+' · protokol tersimpan: '+(cfg.obdProto||'-'),'Kecepatan data: '+f(OBD.rate)+'/dtk',
+    'PID didukung: '+([...(demo?DEMO_SUP:OBD.supported)].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan: '+([...OBD.off].map(h2).join(' ')||'-'),
     'Sumber boost: '+(cfg.bsrc||'auto')+' → '+(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp||0x0B))+' · mesin '+(cfg.eng||'1GD')+' · VE '+(cfg.ve||0.88),
-    'Sumber pedal: '+(OBD.pp?'01'+h2(OBD.pp):'throttle 0111')+' · Sumber kecepatan: '+(SPD.src||'-')+(SPD.err?' (GPS: '+SPD.err+')':''),'');
+    'Sumber BBM: '+((fuelRate()||{}).src||'-')+' · koreksi '+(cfg.fuelK||1)+' · Sumber pedal: '+(OBD.pp?'01'+h2(OBD.pp):'throttle 0111')+' · Sumber kecepatan: '+(SPD.src||'-')+(SPD.err?' (GPS: '+SPD.err+')':''),'');
   L.push('--- Nilai saat ini ---',Object.keys(V).sort().map(k=>k+'='+f(V[k],2)).join('  ')||'-','Boost: '+f(boost(),1)+' kPa · puncak '+f(peak,1),'');
   L.push('--- Hub & TPMS ---','Hub: '+HUB.state+' · perangkat: '+(cfg.hubDev?cfg.hubDev.name:'-')+' · output: '+aux.out.map(x=>x?1:0).join(''),'TPMS langsung: '+TPMSD.state);
   for(const [id,x] of Object.entries(tires)){const pos=Object.keys(cfg.assign).find(k=>cfg.assign[k]===id)||'-';
@@ -1132,14 +1178,15 @@ function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed
   if(!Object.keys(tires).length)L.push('  (tidak ada sensor terdeteksi)');
   L.push('','--- Tes lengkap ECU ---');if(REP.tests.length)for(const [c2,r] of REP.tests)L.push(c2.padEnd(5)+' → '+r);else L.push('(belum dijalankan)');
   L.push('','--- Riwayat peringatan ---',...(ALOG.length?ALOG.slice(-30):['(kosong)']));
-  L.push('','--- Log (150 baris terakhir) ---',...logLines.slice(-150));
+  L.push('','--- Log koneksi penting ---',...(keyLines.length?keyLines.slice(-40):['(kosong)']));
+  L.push('','--- Log (100 baris terakhir) ---',...logLines.slice(-100));
   const txt=L.join('\n');$('repText').value=txt;return txt}
 $('repTest').onclick=repRunTests;
 $('repCopy').onclick=async()=>{const t=repBuild();try{await navigator.clipboard.writeText(t);$('repInfo').textContent='Laporan disalin — tempel di chat Claude'}
   catch(e){const ta=$('repText');ta.focus();ta.select();$('repInfo').textContent='Teks sudah dipilih — ketuk Salin/Copy secara manual'}};
 $('repSave').onclick=()=>{const t=repBuild();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='hilux-laporan-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
 let repClrArm=0;$('repClear').onclick=e=>{if(Date.now()-repClrArm>4000){repClrArm=Date.now();e.currentTarget.textContent='Ketuk lagi untuk menghapus';setTimeout(()=>{$('repClear').textContent='Hapus log'},4000);return}
-  logLines.length=0;try{localStorage.removeItem('hilux.log')}catch(_){}REP.tests=[];repClrArm=0;e.currentTarget.textContent='Hapus log';log('Log dihapus');repBuild()};
+  logLines.length=0;keyLines.length=0;try{localStorage.removeItem('hilux.log');localStorage.removeItem('hilux.keylog')}catch(_){}REP.tests=[];repClrArm=0;e.currentTarget.textContent='Hapus log';log('Log dihapus');repBuild()};
 // gaya gauge
 $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
