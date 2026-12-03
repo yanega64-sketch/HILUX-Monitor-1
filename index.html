@@ -140,7 +140,14 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 .trip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.trip div{min-width:0}.trip .k{font-size:13px;color:var(--dim)}.trip .v{font:600 22px/1.15 "Barlow Semi Condensed",Barlow,sans-serif}
 .trip .v small{font:500 13px Barlow,sans-serif;color:var(--dim);margin-left:3px}
 .tripc .btn{min-height:36px;padding:4px 12px}
-.ls{display:none}.minitires .tc.sp{display:none}
+.ls{display:none}.camBtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:14px}
+.cam{position:fixed;inset:0;z-index:30;background:#000;display:grid}.cam[hidden]{display:none}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}.cam video.mir{transform:scaleX(-1)}
+.cam .guide{position:absolute;left:0;right:0;bottom:64px;height:calc(100% - 64px);width:100%;pointer-events:none}.cam .guide.off{display:none}
+.camMsg{position:absolute;left:12px;right:12px;top:12px;color:#fff;font-weight:600;text-shadow:0 1px 3px #000;font-size:15px}
+.camBar{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#000c}
+.camBar select{flex:1 1 180px;width:auto}
+.minitires .tc.sp{display:none}
 /* Mode ringkas (Opsi B): Split View 1/3 di iPad, juga ponsel — semua parameter dalam satu layar */
 @media(max-width:560px){
   body{padding-bottom:56px}
@@ -162,8 +169,8 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
   /* urutan ringkas: gauge → data → ban → Auxbeam → perjalanan → tren */
   .dash{display:flex;flex-direction:column;gap:6px}.dash>div:first-child,.side{display:contents}
   .gauges{order:1}.tiles{order:2;margin-top:0}.side>.card:nth-child(1){order:3}.side>.card:nth-child(2){order:4}.tripc{order:5}.trend{order:6;margin-top:4px!important}
-  .clock{display:inline;font-size:16px;margin-inline-start:auto}
-  .advice{gap:4px;margin-bottom:6px}.adv{font-size:13px;padding:3px 8px;border-radius:9px;line-height:1.25}.adv::before{width:7px;height:7px}
+  .clock{display:inline;font-size:16px;margin-inline-start:auto}.camBtn{min-height:28px;padding:0 8px;font-size:0;gap:0}
+  .advice{gap:4px;margin-bottom:2px}.adv{font-size:13px;padding:3px 8px;border-radius:9px;line-height:1.25}.adv::before{width:7px;height:7px}
   .tripc .trendhead{display:none}.trip{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;background:var(--panel);border-radius:10px;padding:4px 8px}
   .trip .k{font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trip .v{font-size:16px;line-height:1.15;white-space:nowrap}.trip .v small{font-size:13px}
   .trend{padding:8px!important;background:var(--panel)!important}.trend .trendhead{margin-bottom:4px}.trend .trendhead h2{display:block!important;font-size:14px}
@@ -185,6 +192,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 <header>
   <h1>Hilux Monitor</h1>
   <span class="mode" id="modeLbl"></span>
+  <button class="camBtn" id="camOpen" aria-label="Buka kamera mundur"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3z"/><path d="M15 10l6-3v10l-6-3"/></svg>Kamera</button>
   <span class="clock num" id="clock"></span>
   <div class="chips" id="chips"></div>
 </header>
@@ -364,6 +372,20 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
   </div>
 </div>
 
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Kamera mundur" hidden>
+  <video id="camVid" playsinline autoplay muted></video>
+  <svg class="guide" id="camGuide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M18 100 L32 55" stroke="#ff4d4d" stroke-width=".8" fill="none"/><path d="M82 100 L68 55" stroke="#ff4d4d" stroke-width=".8" fill="none"/>
+    <path d="M24 82 L76 82" stroke="#ff4d4d" stroke-width=".6"/><path d="M28 68 L72 68" stroke="#ffbf3c" stroke-width=".6"/><path d="M32 55 L68 55" stroke="#3ddc84" stroke-width=".6"/>
+  </svg>
+  <div class="camMsg" id="camMsg"></div>
+  <div class="camBar">
+    <select id="camSel" aria-label="Pilih kamera"></select>
+    <button class="btn" id="camMirror">Cermin</button>
+    <button class="btn" id="camGuideBtn">Garis bantu</button>
+    <button class="btn red" id="camClose">Tutup</button>
+  </div>
+</div>
 <nav class="tabs" role="tablist" id="tabs"></nav>
 
 <script>
@@ -1165,7 +1187,7 @@ function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed
   L.push('=== LAPORAN HILUX MONITOR ===',...(demo?['!!! MODE DEMO — semua data mesin & ECU di laporan ini SIMULASI, bukan dari mobil !!!']:[]),'Versi: '+APP_VER+' · '+new Date().toLocaleString('id-ID'),'Browser: '+navigator.userAgent,
     'Alamat: '+location.origin+location.pathname,'Layar: '+innerWidth+'x'+innerHeight+(innerWidth<=560?' (mode ringkas)':'')+' · fps '+Math.round(fps||0),
     'Mode: '+(demo?'DEMO':'data asli')+' · online: '+navigator.onLine+' · offline-mode: '+(typeof offState==='string'?offState:'-'),
-    'Web Bluetooth: '+c.bt+' · requestLEScan: '+c.scan+' · watchAdvertisements: '+c.watch+' · getDevices: '+c.getDevices,'');
+    'Kamera (getUserMedia): '+!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)+' · kamera dipilih: '+(cfg.camId?'ya':'-'),'Web Bluetooth: '+c.bt+' · requestLEScan: '+c.scan+' · watchAdvertisements: '+c.watch+' · getDevices: '+c.getDevices,'');
   L.push('--- OBD ---','Status: '+OBD.state+' · live: '+OBD.live,'Perangkat: '+(cfg.obdDev?cfg.obdDev.name:'-')+' · UUID kustom: '+(cfg.obdSvc||'-'),
     'Adapter: '+(OBD.info||'-')+' · Protokol: '+(OBD.proto||'-')+' · protokol tersimpan: '+(cfg.obdProto||'-'),'Kecepatan data: '+f(OBD.rate)+'/dtk',
     'PID didukung: '+([...(demo?DEMO_SUP:OBD.supported)].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan: '+([...OBD.off].map(h2).join(' ')||'-'),
@@ -1187,6 +1209,30 @@ $('repCopy').onclick=async()=>{const t=repBuild();try{await navigator.clipboard.
 $('repSave').onclick=()=>{const t=repBuild();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='hilux-laporan-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
 let repClrArm=0;$('repClear').onclick=e=>{if(Date.now()-repClrArm>4000){repClrArm=Date.now();e.currentTarget.textContent='Ketuk lagi untuk menghapus';setTimeout(()=>{$('repClear').textContent='Hapus log'},4000);return}
   logLines.length=0;keyLines.length=0;try{localStorage.removeItem('hilux.log');localStorage.removeItem('hilux.keylog')}catch(_){}REP.tests=[];repClrArm=0;e.currentTarget.textContent='Hapus log';log('Log dihapus');repBuild()};
+// kamera mundur: capture card AV→USB-C dikenali iPad sebagai kamera eksternal (UVC)
+const CAM={stream:null};
+function camMsg(t){$('camMsg').textContent=t||''}
+async function camList(){try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  $('camSel').innerHTML=ds.map((d,i)=>`<option value="${esc(d.deviceId)}">${esc(d.label||('Kamera '+(i+1)))}</option>`).join('');return ds}catch(e){return[]}}
+async function camStart(id){camStop();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('Browser ini tidak mengizinkan halaman web membuka kamera.');log('Kamera: getUserMedia tidak tersedia');return}
+  camMsg('Membuka kamera…');
+  try{CAM.stream=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id}}:{width:{ideal:1280}},audio:false});
+    const v=$('camVid');v.srcObject=CAM.stream;await v.play().catch(()=>{});
+    const ds=await camList();const tr=CAM.stream.getVideoTracks()[0],cur=tr&&tr.getSettings().deviceId;
+    // pertama kali: pilih kamera eksternal (bukan kamera depan/belakang iPad) bila ada
+    if(!id&&!cfg.camId){const ext=ds.find(d=>!/front|back|depan|belakang|facetime|ultra|wide|tele/i.test(d.label||''));if(ext&&ext.deviceId!==cur){return camStart(ext.deviceId)}}
+    if(cur){$('camSel').value=cur;cfg.camId=cur;save()}
+    const st=tr?tr.getSettings():{};camMsg('');log('Kamera: '+(tr?tr.label:'?')+' '+(st.width||'?')+'×'+(st.height||'?')+' · '+ds.length+' kamera terdeteksi')}
+  catch(e){camMsg('Kamera tidak bisa dibuka: '+(e.name==='NotAllowedError'?'izin kamera ditolak (izinkan kamera untuk Bluefy di Pengaturan iPad)':e.name==='NotFoundError'?'tidak ada kamera terdeteksi — periksa capture card':e.message));log('Kamera gagal: '+e.name+' '+e.message)}}
+function camStop(){if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null}$('camVid').srcObject=null}
+function camOpen(){$('cam').hidden=false;$('camVid').classList.toggle('mir',!!cfg.camMirror);$('camGuide').classList.toggle('off',cfg.camGuide===false);camStart(cfg.camId||null)}
+function camClose(){camStop();$('cam').hidden=true}
+$('camOpen').onclick=camOpen;$('camClose').onclick=camClose;
+$('camSel').onchange=e=>{cfg.camId=e.target.value;save();camStart(cfg.camId)};
+$('camMirror').onclick=()=>{cfg.camMirror=!cfg.camMirror;save();$('camVid').classList.toggle('mir',cfg.camMirror)};
+$('camGuideBtn').onclick=()=>{cfg.camGuide=cfg.camGuide===false;save();$('camGuide').classList.toggle('off',cfg.camGuide===false)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('cam').hidden)camClose()});
 // gaya gauge
 $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
