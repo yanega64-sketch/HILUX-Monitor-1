@@ -238,6 +238,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <div class="row"><span>Kecepatan data</span><span class="mono" id="iRate">-</span></div>
         <div class="row"><span>Tes semua sumber boost</span><button class="btn" id="btest">Tes sekarang</button></div>
         <div id="bout" class="note"></div>
+        <div class="row"><span>Mode tanpa internet</span><span class="mono" id="iOffline">-</span></div>
         <div class="row"><span>Kecepatan layar (animasi)</span><span class="mono" id="iFps">-</span></div>
       </div>
       <div class="card">
@@ -260,6 +261,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <h2>Koneksi Bluetooth</h2>
         <div class="row"><span>Adapter OBD: <b id="obdSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="obdBtn">Hubungkan OBD</button><button class="btn" id="obdOff">Putuskan</button></span></div>
         <div class="row"><span>Hilux Hub (Aux + TPMS): <b id="hubSt">-</b></span><span style="display:flex;gap:8px"><button class="btn pri" id="hubBtn">Hubungkan Hub</button><button class="btn" id="hubOff">Putuskan</button></span></div>
+        <div class="row"><span>Mode offline (tanpa internet)</span><b id="offSt">-</b></div>
         <div class="row"><span>Mode demo (data simulasi)</span><button class="sw" role="switch" aria-checked="false" id="demoSw" aria-label="Mode demo"></button></div>
         <p class="note">Setiap kali halaman dibuka, ketuk “Hubungkan” sekali untuk tiap perangkat. Begitulah aturan keamanan Bluetooth di browser.</p>
       </div>
@@ -797,10 +799,10 @@ function render(){
   $('auxchip').textContent=demo?'Hub (demo)':HUB.ok?'Hilux Hub terhubung':'Hub belum terhubung';$('auxchip').style.setProperty('--c',hubOk()?'var(--gr)':'#8a979e');
   $('modeLbl').textContent=demo?'Mode demo · data simulasi':'Data langsung dari kendaraan';
   $('scen').hidden=!demo;document.querySelectorAll('.demoOnly').forEach(e=>e.hidden=!demo);
-  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;autoBar();$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
+  $('tpSt').textContent=demo?'demo':TPMSD.state;$('tpBtn').disabled=$('tpAll').disabled=!hasBT||demo;autoBar();$('offSt').textContent=(navigator.onLine===false?'Offline · ':'')+(typeof offState==='string'?offState:'-');$('obdSt').textContent=OBD.state;$('hubSt').textContent=HUB.state;$('demoSw').setAttribute('aria-checked',demo);
   $('obdBtn').disabled=$('hubBtn').disabled=!hasBT||demo;$('obdOff').disabled=!OBD.dev||demo;$('hubOff').disabled=!HUB.dev||demo;
   $('iAdapter').textContent=demo?'Demo · ELM327 v1.4b':OBD.info||'-';$('iProto').textContent=demo?'ISO 15765-4 (CAN 11/500)':OBD.proto||'-';
-  $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iFps').textContent=fps?Math.round(fps)+' fps'+(fps<40?' (dibatasi browser)':''):'-';$('iBsrc').textContent=demo?'demo':OBD.live?(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp))+((cfg.bsrc||'auto')==='auto'?' (otomatis)':' (manual)'):'-';$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
+  $('iBaro').textContent=V.baro!=null?Math.round(V.baro)+' kPa':(obdLive()?'101 kPa (asumsi)':'-');$('iFps').textContent=fps?Math.round(fps)+' fps'+(fps<40?' (dibatasi browser)':''):'-';$('iBsrc').textContent=demo?'demo':OBD.live?(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp))+((cfg.bsrc||'auto')==='auto'?' (otomatis)':' (manual)'):'-';$('iOffline').textContent=offlineState;$('iRate').textContent=demo?'demo':OBD.live?OBD.rate.toFixed(1)+' data/detik':'-';
   setH($('pids'),Object.entries(PIDS).map(([p,d])=>`<span class="${S.has(+p)?'y':'n'}">${d[3]} <span class="note">01${h2(+p)}</span></span>`).join(''));
   const w=warnings(),wb=$('warn');setH(wb,w.map(x=>`<div>${esc(x)}</div>`).join(''));wb.classList.toggle('on',w.length>0);
   if(w.length&&!hadWarn)beep();hadWarn=w.length>0;
@@ -914,8 +916,19 @@ $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gs
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
 let gRebuild=0;const rebuildSoon=()=>{clearTimeout(gRebuild);gRebuild=setTimeout(buildGauges,300)};
 ['ubo','tcool','tiat','tboost'].forEach(id=>$(id).addEventListener('input',rebuildSoon));$('ubo').addEventListener('change',rebuildSoon);
+// mode tanpa internet (service worker; butuh file sw.js di folder yang sama)
+let offlineState='tidak didukung browser ini';
+try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){offlineState='menyiapkan…';
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineState='✓ siap — bisa dibuka tanpa internet';log('Mode offline siap');render()})
+    .catch(e=>{offlineState='gagal: '+e.message;log('Mode offline gagal: '+e.message);render()})}}catch(e){offlineState='tidak didukung browser ini'}
 // mulai
 buildGauges();
+// mode offline: simpan aplikasi di browser (service worker, file sw.js di folder yang sama)
+var offState='Tidak didukung browser ini';
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){offState='Menyiapkan…';
+  navigator.serviceWorker.register('sw.js').then(r=>{offState='Siap · aplikasi tersimpan';log('Mode offline aktif');render()})
+    .catch(e=>{offState='Gagal (pastikan sw.js ikut diunggah)';log('Mode offline gagal: '+e.message);render()})}
+else if(location.protocol!=='https:'&&location.hostname!=='localhost')offState='Hanya aktif di alamat https';
 if(demo)enterDemo();else{TPMSD.restore();AUTO.run()}
 render();
 requestAnimationFrame(frame);
