@@ -438,7 +438,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04b';
+const APP_VER='2026.12.04c';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -497,7 +497,7 @@ const PIDS={
   0x87:['map87',3,b=>b[0]&1?(b[1]*256+b[2])*0.03125:NaN,'MAP presisi'],
   // Pengganti untuk ECU yang tidak punya 23/2C/5E (contoh: Hilux 2GD):
   // $6D sistem tekanan BBM: A=bit, B-C=rail diminta, D-E=rail aktual (×10 kPa)
-  0x6D:['rail',5,b=>{if(b[0]&1)V.railCmd=(b[1]*256+b[2])*10/1000;return b[0]&2?(b[3]*256+b[4])*10/1000:b[0]&1?V.railCmd:NaN},'Fuel rail (6D)'],
+  0x6D:['rail',5,b=>{const act=(b[3]*256+b[4])*10/1000;if(b[0]&1)V.railCmd=(b[1]*256+b[2])*10/1000;return b[0]&2?act:b[0]&1?V.railCmd:act>0?act:NaN},'Fuel rail (6D)'],
   // $69 EGR: A=bit, B=EGR diminta %, C=EGR aktual %
   0x69:['egr',3,b=>b[0]&2?b[2]*100/255:b[0]&1?b[1]*100/255:NaN,'EGR (69)'],
   // $9D laju BBM mesin: A-B ×0,02 g/dtk → L/jam (solar 835 g/L)
@@ -587,7 +587,10 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
     catch(e){if(this.pend){clearTimeout(this.pend.t);this.pend=null}throw e}
     return p;
   },
-  async q(pid){const d=PIDS[pid];const r=await this.send('01'+h2(pid),1500);const b=ELM.mode01(r,pid,d[1]);if(!b)throw new Error('no data');const v=d[2](b);if(!isFinite(v))throw new Error('no data');return v},
+  rawSeen:{},
+  // Jawaban mentah PID yang gagal dicatat sekali ke log penting, supaya bisa dianalisa dari laporan
+  rawNote(pid,r,why){const k=h2(pid)+why;if(this.rawSeen[k])return;this.rawSeen[k]=1;logKey('PID '+h2(pid)+' '+why+' · mentah: '+(ELM.flat(r)||'(kosong)'))},
+  async q(pid){const d=PIDS[pid];const r=await this.send('01'+h2(pid),1500);const b=ELM.mode01(r,pid,d[1]);if(!b){this.rawNote(pid,r,'tidak terbaca');throw new Error('no data')}const v=d[2](b);if(!isFinite(v)){this.rawNote(pid,r,'nilai kosong');throw new Error('no data')}return v},
   bp:0x0B,
   request(cmd,to=5000){if(!this.live)return Promise.reject(new Error('Tunggu sampai OBD terhubung'));return new Promise((res,rej)=>this.queue.push({cmd,to,res,rej}))},
   async session(g){
