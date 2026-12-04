@@ -482,7 +482,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04g';
+const APP_VER='2026.12.04h';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -578,7 +578,14 @@ const FAST=[0x0C,'BOOST',0x0D,0x04,'PEDAL'];
 const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E,0x77,0x70];
 const SLOW2=[0xA6];
 // PID dengan jawaban panjang (multi-frame CAN); adapter klon sering hanya mengirim frame pertama
-const MF=new Set([0x6D,0x69,0x70]);// sangat jarang (tiap 50 siklus)
+const MF=new Set([0x6D,0x69,0x70]);
+// Panjang data asli tiap PID (byte), untuk memecah jawaban gabungan
+const PLEN={0x04:1,0x05:1,0x0B:1,0x0C:2,0x0D:1,0x0F:1,0x10:2,0x11:1,0x23:2,0x2C:1,0x2F:1,0x33:1,0x42:2,0x46:1,0x49:1,0x4A:1,0x5A:1,0x5C:1,0x5E:2,0x77:5,0x87:5,0x9D:4,0xA6:4};
+// Kelompokkan PID pendek supaya jawaban muat 1 frame CAN (≤6 byte setelah 41) — maks 3 PID
+function packPids(ps){const out=[];let cur=[],sz=0;
+  for(const p of ps){const n=PLEN[p];if(!n||MF.has(p)||1+n>4){out.push([p]);continue}
+    if(sz+1+n>6||cur.length>=3){out.push(cur);cur=[];sz=0}cur.push(p);sz+=1+n}
+  if(cur.length)out.push(cur);return out}// sangat jarang (tiap 50 siklus)
 const pickAlt=(list,sup)=>list.filter(p=>{const a=ALT.find(x=>x.includes(p));return!a||a.find(q=>sup.has(q))===p});
 
 // ---------- adapter OBD (ELM327 BLE) ----------
@@ -646,6 +653,12 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
   rawSeen:{},
   // Jawaban mentah PID yang gagal dicatat sekali ke log penting, supaya bisa dianalisa dari laporan
   rawNote(pid,r,why){const k=h2(pid)+why;if(this.rawSeen[k])return;this.rawSeen[k]=1;logKey('PID '+h2(pid)+' '+why+' · mentah: '+(ELM.flat(r)||'(kosong)'))},
+  // Permintaan beberapa PID sekaligus; hasil: {pid: nilai}
+  async qm(pids){const r=await this.send('01'+pids.map(h2).join('')+(this.sfx?'1':''),1500),out={};
+    for(const f of ELM.frames(r)){if(!f.startsWith('41'))continue;const b=ELM.hex(f.slice(2,2+Math.floor((f.length-2)/2)*2));if(!b)continue;
+      for(let i=0;i<b.length;){const pid=b[i],n=PLEN[pid];if(!n||!PIDS[pid]||i+1+n>b.length)break;
+        const v=PIDS[pid][2](b.slice(i+1,i+1+n));if(isFinite(v)&&pids.includes(pid))out[pid]=v;i+=1+n}}
+    return out},
   async q(pid){const d=PIDS[pid],cmd='01'+h2(pid)+(this.sfx&&!MF.has(pid)?'1':'');let r=await this.send(cmd,1500);
     if(this.sfx&&/^\s*\?/.test(r)){this.sfx=false;logKey('Akhiran jumlah-jawaban tidak didukung adapter — dimatikan');r=await this.send('01'+h2(pid),1500)}
     if(/NO ?DATA/i.test(r)&&MF.has(pid))r=await this.send(cmd,1500);const b=ELM.mode01(r,pid,d[1]);if(!b){this.rawNote(pid,r,'tidak terbaca');throw new Error('no data')}const v=d[2](b);if(!isFinite(v)){this.rawNote(pid,r,'nilai kosong');throw new Error('no data')}return v},
@@ -661,35 +674,45 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       this.info=ELM.flat(await this.send('ATI').catch(()=>''));logKey('Adapter: '+(this.info||'(tidak menjawab ATI)'));
       await this.ecu(g);
       // "010C1" = minta adapter langsung menjawab setelah 1 balasan ECU, tanpa menunggu ECU lain → data jauh lebih cepat
-      this.sfx=false;try{const t=await this.send('010C1',1500);if(/410C[0-9A-F]{4}/.test(t.replace(/\s/g,'').toUpperCase())){this.sfx=true;logKey('Mode cepat aktif (akhiran 1)')}else{logKey('Mode cepat tidak didukung: '+ELM.flat(t));try{await this.send('ATAT2',1000);logKey('ATAT2 (waktu tunggu agresif) aktif')}catch(_){}}}catch(e){}
+      this.sfx=false;try{const t=await this.send('010C1',1500);if(/410C[0-9A-F]{4}/.test(t.replace(/\s/g,'').toUpperCase())){this.sfx=true;logKey('Mode cepat aktif (akhiran 1)');
+        // dengan akhiran 1 adapter menjawab begitu ECU membalas, jadi batas tunggu boleh longgar → "NO DATA" acak berkurang
+        try{await this.send('ATAT0',1000);await this.send('ATST32',1000)}catch(_){}}else{logKey('Mode cepat tidak didukung: '+ELM.flat(t));try{await this.send('ATAT2',1000);logKey('ATAT2 (waktu tunggu agresif) aktif')}catch(_){}}}catch(e){}
+      this.multi=false;try{const pp=this.supported.has(0x0D)?0x0D:0x05,res=await this.qm([0x0C,pp]);
+        if(res[0x0C]!=null&&res[pp]!=null){this.multi=true;logKey('Permintaan gabungan aktif (beberapa PID per permintaan)')}else logKey('Permintaan gabungan tidak didukung')}catch(e){}
       let cycle=0,empty=0,t0=Date.now(),cnt=0,slowI=0;
       while(alive()){
         while(this.queue.length){const j=this.queue.shift();try{j.res(await this.send(j.cmd,j.to))}catch(e){j.rej(e)}}
         const BP=this.bp=boostPid(this.supported,this.off);const manual=(cfg.bsrc||'auto')!=='auto';
         const EST=BP==='est',BPP=EST?0x10:BP;
         const PP=this.pp=pedalPid(this.supported,this.off);
-        // Gauge cepat (boost, RPM, pedal) dibaca tiap siklus — boost 2×; data lambat (suhu, rail, BBM…) diselipkan 1 per siklus
-        // supaya gauge tidak "macet" menunggu belasan PID lambat sekaligus.
-        const nowT=Date.now(),okP=p=>this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT);
+        // Gauge cepat (boost, RPM, pedal) dibaca tiap siklus — boost 2×; data lambat (suhu, rail, BBM…) diselipkan 1 paket per siklus.
+        // Bila ECU+adapter mendukung, beberapa PID pendek digabung dalam 1 permintaan (mis. 010C49 = RPM + pedal).
+        const nowT=Date.now(),okP=p=>p!=null&&((p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT)));
         const slowAll=pickAlt([...new Set(SLOW.concat(ALT.flat(),EST?[0x0F,0x2C,0x69]:[]))],this.supported).filter(okP);
-        const slow1=slowAll.length?slowAll[slowI++%slowAll.length]:null;
-        let list=[BPP,0x0C,PP??0x11,BPP,cycle%2?0x0D:null,cycle%3===0?0x04:null,slow1];
-        if(cycle%60===0)list.push(...SLOW2);
-        list=list.filter(p=>p!=null).filter(p=>(p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT)));
+        const slowPacks=this.multi?packPids(slowAll):slowAll.map(p=>[p]);
+        const slow1=slowPacks.length?slowPacks[slowI++%slowPacks.length]:null;
+        const grp=(...ps)=>{ps=ps.filter(okP);return ps.length?ps:null};
+        let list=[[BPP],grp(0x0C,PP??0x11),[BPP],cycle%2?grp(0x0D,cycle%4===1?0x04:null):null,slow1];
+        if(cycle%60===0)list.push(...SLOW2.map(p=>[p]));
+        list=list.filter(Boolean).map(g=>g.filter(okP)).filter(g=>g.length);
+        if(!this.multi)list=list.flatMap(g=>g.map(p=>[p]));
         let ok=0;
-        for(const pid of list){if(!alive())return;
-          try{const val=await this.q(pid);V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
+        const good=(pid,val)=>{V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
             if(!this.okEver.has(pid)){this.okEver.add(pid);if(this.retries[pid])logKey('PID '+h2(pid)+' akhirnya menjawab')}
             if(pid===PP)V.pedal=pedalPct(val,pid);
             if(pid===0x0D){SPD.obdT=Date.now();SPD.src='obd'}
-            if(pid===BPP){if(EST){const m=estMap();if(m!=null)V.map=m}else{const m=BPP===0x70?V.map70a:val;if(m!=null)V.map=m}const b=boost();if(b!=null&&b>peak)peak=b}}
-          catch(e){this.fails[pid]=(this.fails[pid]||0)+1;
+            if(pid===BPP){if(EST){const m=estMap();if(m!=null)V.map=m}else{const m=BPP===0x70?V.map70a:val;if(m!=null)V.map=m}const b=boost();if(b!=null&&b>peak)peak=b}};
+        const bad=pid=>{this.fails[pid]=(this.fails[pid]||0)+1;
             if(this.fails[pid]>=8){this.fails[pid]=0;
               // PID yang pernah menjawab (mis. 0D kecepatan) tidak dimatikan, hanya dijeda 3 detik
               if(this.okEver.has(pid)){this.pause[pid]=Date.now()+3000}
               else{this.off.add(pid);this.retries[pid]=(this.retries[pid]||0)+1;
                 if(this.retries[pid]>=3){this.off.delete(pid);this.dead.add(pid);logKey('PID '+h2(pid)+' diklaim didukung ECU tapi tidak pernah menjawab — dilewati')}
-                else log('PID '+h2(pid)+' dimatikan sementara (tidak ada data, percobaan '+this.retries[pid]+'/3)')}}}}
+                else log('PID '+h2(pid)+' dimatikan sementara (tidak ada data, percobaan '+this.retries[pid]+'/3)')}}};
+        for(const g of list){if(!alive())return;
+          if(g.length===1){const pid=g[0];try{good(pid,await this.q(pid))}catch(e){bad(pid)}continue}
+          let res={};try{res=await this.qm(g)}catch(e){}
+          for(const pid of g){if(res[pid]!=null)good(pid,res[pid]);else bad(pid)}}
         if(!list.length)await sleep(500);else if(!ok)empty++;else empty=0;
         if(empty>=3){for(const k in V)delete V[k];empty=0;this.live=false;await this.ecu(g)}
         if(this.off.size&&Date.now()-(this.offRetry||0)>30000){this.offRetry=Date.now();
