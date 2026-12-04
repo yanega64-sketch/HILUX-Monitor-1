@@ -253,18 +253,21 @@ nav.tabs button[aria-selected=true] svg{background:color-mix(in srgb,var(--or) 1
 @media (max-width:700px){.tiles.ts-besar .tile .val{font-size:22px}.tiles.ts-besar .tile{padding:4px}.tiles.ts-kapsul .tile{padding:2px 10px;display:block}.tiles.ts-kapsul .tile .val{font-size:17px}.tiles.ts-bar .tb{height:3px;margin-top:2px}}
 
 /* ---- ukuran gauge ---- */
+/* Otomatis: di ⅓ layar gaya berjarum dibuat bujur sangkar 2×2; di ½ layar tetap tampilan ringkas awal (4 sejajar) */
+@media (max-width:560px){
+  .gauges.gz-auto-dial .g{aspect-ratio:1/1!important}
+  .gauges.gz-auto-dial .g svg{inset:3%;width:94%;height:94%}
+  .gauges.gz-auto-dial .g .val{font-size:clamp(22px,7vw,40px)!important}.gauges.gz-auto-dial .g .lab,.gauges.gz-auto-dial .g .u{font-size:13px!important}}
 @media (max-width:700px){
-  .gauges.gz-auto-dial,.gauges.gz-sedang{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-  .gauges.gz-auto-dial .g,.gauges.gz-sedang .g,.gauges.gz-besar .g{aspect-ratio:1/1!important}
-  .gauges.gz-auto-dial .g svg,.gauges.gz-sedang .g svg,.gauges.gz-besar .g svg{inset:3%;width:94%;height:94%}
-  .gauges.gz-auto-dial .g .val,.gauges.gz-sedang .g .val,.gauges.gz-besar .g .val{font-size:clamp(22px,7vw,40px)!important}
-  .gauges.gz-auto-dial .g .lab,.gauges.gz-auto-dial .g .u,.gauges.gz-sedang .g .lab,.gauges.gz-sedang .g .u,.gauges.gz-besar .g .lab,.gauges.gz-besar .g .u{font-size:13px!important}
-  .gauges.gz-besar{grid-template-columns:minmax(0,1fr)!important}.gauges.gz-besar .g{max-width:420px;margin-inline:auto;width:100%}
-}
-@media (min-width:561px) and (max-width:700px){.gauges.gz-auto-dial,.gauges.gz-sedang{grid-template-columns:repeat(2,minmax(0,1fr))!important}.gauges.gz-auto-dial .g,.gauges.gz-sedang .g{max-height:44vh;aspect-ratio:auto!important;height:min(44vh,calc((100vw - 40px)/2))}
+  .gauges.gz-sedang{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .gauges.gz-sedang .g,.gauges.gz-besar .g{aspect-ratio:1/1!important}
+  .gauges.gz-sedang .g svg,.gauges.gz-besar .g svg{inset:3%;width:94%;height:94%}
+  .gauges.gz-sedang .g .val,.gauges.gz-besar .g .val{font-size:clamp(22px,7vw,40px)!important}
+  .gauges.gz-sedang .g .lab,.gauges.gz-sedang .g .u,.gauges.gz-besar .g .lab,.gauges.gz-besar .g .u{font-size:13px!important}
+  .gauges.gz-besar{grid-template-columns:minmax(0,1fr)!important}.gauges.gz-besar .g{max-width:420px;margin-inline:auto;width:100%}}
+@media (min-width:561px) and (max-width:700px){.gauges.gz-sedang .g{max-height:44vh;aspect-ratio:auto!important;height:min(44vh,calc((100vw - 40px)/2))}
   .gauges.gz-besar{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media (min-width:701px){.gauges.gz-besar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.gauges.gz-besar .g{aspect-ratio:1/0.9}.gauges.gz-besar .g .val{font-size:clamp(36px,4vw,56px)!important}
-  .gauges.gz-kecil{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (min-width:701px){.gauges.gz-besar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.gauges.gz-besar .g{aspect-ratio:1/0.9}.gauges.gz-besar .g .val{font-size:clamp(36px,4vw,56px)!important}}
 </style>
 <script>/* tema diterapkan sebelum halaman tampil, supaya tidak berkedip */
 try{const c=JSON.parse(localStorage.getItem('hilux.cfg')||'{}'),m=c.theme||'dark',hm=x=>{const[a,b]=String(x).split(':');return(+a||0)*60+(+b||0)},d=new Date(),n=d.getHours()*60+d.getMinutes(),f=hm(c.lightFrom||'06:00'),t=hm(c.lightTo||'18:00');
@@ -525,7 +528,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04n';
+const APP_VER='2026.12.04o';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
