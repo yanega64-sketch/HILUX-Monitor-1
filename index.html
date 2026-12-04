@@ -395,7 +395,10 @@ document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(m
         <div class="field"><label for="bsrc">Sumber data boost</label><select id="bsrc"></select></div>
         <div class="field"><label for="eng">Mesin (untuk estimasi boost)</label><select id="eng"><option value="1GD">1GD-FTV 2.8 L</option><option value="2GD">2GD-FTV 2.4 L</option></select></div>
         <div class="field"><label for="ve">Faktor koreksi estimasi (VE, 0,6–1,1)</label><input type="number" id="ve" step="0.01" min="0.6" max="1.1"></div>
-        <div class="field"><label for="fuelK">Koreksi estimasi BBM (faktor, 0,5–2)</label><input type="number" id="fuelK" step="0.01" min="0.5" max="2"></div>
+        <div class="field"><label for="tankL">Kapasitas tangki (liter)</label><input type="number" id="tankL" step="1" min="20" max="400"></div>
+        <div class="field"><label for="fillL">Isi penuh di SPBU: liter yang masuk (opsional)</label><span style="display:flex;gap:6px"><input type="number" id="fillL" step="0.1" min="0" placeholder="mis. 62"><button class="btn pri" id="fillBtn">Penuh</button></span></div>
+        <p class="note" id="fillNote">Ketuk “Penuh” setiap kali tangki diisi sampai penuh. Sisa BBM & jarak tempuh dihitung dari konsumsi ECU sejak titik itu. Bila liter yang masuk diisi, faktor koreksi BBM dikalibrasi otomatis.</p>
+        <div class="field"><label for="fuelK">Koreksi BBM (faktor, 0,5–2 · otomatis dari isi penuh)</label><input type="number" id="fuelK" step="0.01" min="0.5" max="2"></div>
         <div class="field"><label for="uti">Satuan tekanan ban</label><select id="uti"><option>psi</option><option>bar</option><option>kPa</option></select></div>
         <div class="field"><span>Bunyi saat ada peringatan</span><button class="sw" role="switch" aria-checked="true" id="snd" aria-label="Bunyi peringatan"></button></div>
         <div class="field"><label for="pin">PIN Hub (4 digit)</label><input type="text" id="pin" inputmode="numeric" maxlength="4"></div>
@@ -482,7 +485,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04h';
+const APP_VER='2026.12.04i';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -692,7 +695,8 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         const slowPacks=this.multi?packPids(slowAll):slowAll.map(p=>[p]);
         const slow1=slowPacks.length?slowPacks[slowI++%slowPacks.length]:null;
         const grp=(...ps)=>{ps=ps.filter(okP);return ps.length?ps:null};
-        let list=[[BPP],grp(0x0C,PP??0x11),[BPP],cycle%2?grp(0x0D,cycle%4===1?0x04:null):null,slow1];
+        const FR=this.supported.has(0x5E)?0x5E:0x9D;
+        let list=[[BPP],grp(0x0C,PP??0x11),[BPP],cycle%2?grp(0x0D,cycle%4===1?0x04:null):grp(FR),slow1];
         if(cycle%60===0)list.push(...SLOW2.map(p=>[p]));
         list=list.filter(Boolean).map(g=>g.filter(okP)).filter(g=>g.length);
         if(!this.multi)list=list.flatMap(g=>g.map(p=>[p]));
@@ -985,8 +989,8 @@ $('gauges').addEventListener('dblclick',e=>{if(e.target.closest('[data-k=boost]'
 let lastTap=0;$('gauges').addEventListener('touchend',e=>{if(!e.target.closest('[data-k=boost]'))return;const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
 const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['pedal','Pedal gas','%',0,'PEDAL'],['thr','Throttle','%',0,0x11],
   ['rail','Fuel rail','MPa',1,[0x23,0x6D]],['egr','EGR','%',0,[0x2C,0x69]],['oil','Suhu oli','°C',0,0x5C],['cac','Intercooler','°C',0,0x77],['amb','Suhu luar','°C',0,0x46],
-  ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
-const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
+  ['tank','Sisa BBM','L',0,[0x9D,0x5E,0x10]],['range','Jarak tempuh','km',0,[0x9D,0x5E,0x10]],['fuel','Sensor tangki','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
+const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "Sisa BBM": "Sisa", "Jarak tempuh": "Jangkau", "Sensor tangki": "Sensor", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
 $('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab"><span class="lf">${x[1]}</span><span class="ls">${TSH[x[1]]||x[1]}</span></div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div></div>`).join('');
 
 const sup=()=>demo?DEMO_SUP:OBD.supported;
@@ -1057,6 +1061,7 @@ function drawLive(dt){
     if(x[0]==='spd')setT(t.u,SPD.src==='gps'?'km/j · GPS':'km/j');
     if(x[0]==='rate'){const fr=live?fuelRate():null;t.el.hidden=!fr&&!(S.has(0x5E)||S.has(0x9D));setT(t.u,fr&&fr.src==='estimasi'?'L/j · est.':'L/j')}
     let rv=live?(x[0]==='rate'?(fuelRate()||{}).v??null:V[x[0]]):null,dp=x[3];
+    if(x[0]==='tank'||x[0]==='range'){const ti=tankInfo();t.el.hidden=!ti;rv=ti?(x[0]==='tank'?ti.left:ti.range):null}
     if(x[0]==='rail')setT(t.u,V.railSrc==='target'?'MPa · target':'MPa');
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
@@ -1085,19 +1090,35 @@ const nowS=()=>performance.now()/1000;
 // Laju BBM: dari ECU (015E) bila ada; jika tidak, estimasi dari MAF.
 // Diesel: BBM = udara / AFR. AFR = 14,5 × λ; λ ≈ 1,25 saat beban penuh sampai ≈ 3,75 saat idle (diperkirakan dari beban mesin).
 // Hasil dikali faktor koreksi (Pengaturan) yang bisa dikalibrasi dari pengisian tangki penuh.
-function fuelRate(){if(V.rate!=null&&isFinite(V.rate))return{v:V.rate,src:'ECU'};
+function fuelRate(){if(V.rate!=null&&isFinite(V.rate))return{v:V.rate*(cfg.fuelK||1),src:'ECU'};
   if(V.maf==null||(V.rpm??0)<300)return null;const load=Math.min(100,Math.max(0,V.load??30));
   const lambda=1.25+2.5*(1-load/100),gps=V.maf/(14.5*lambda);return{v:gps*3600/835*(cfg.fuelK||1),src:'estimasi'}}
 // Komputer perjalanan (disimpan di browser, bisa di-reset)
 const TRIP=Object.assign({km:0,move:0,eng:0,fuel:0,vmax:0,bmax:null,cmax:null,start:Date.now()},(()=>{try{return JSON.parse(localStorage.getItem('hilux.trip')||'{}')}catch(e){return{}}})());
 let tripLast=nowS(),tripSaved=0;
+// Tangki: total BBM yang dihitung dari ECU (tidak pernah di-reset) + titik "isi penuh" terakhir
+const FUEL=Object.assign({tot:0,kmLive:0,odo:null,full:null,hist:[]},(()=>{try{return JSON.parse(localStorage.getItem('hilux.fuel')||'{}')}catch(e){return{}}})());
+const fuelSave=()=>{try{localStorage.setItem('hilux.fuel',JSON.stringify(FUEL))}catch(e){}};
+function tankInfo(){const f=FUEL.full;if(!f)return null;const cap=cfg.tankL||80;
+  const used=FUEL.tot-f.tot,kmOdo=FUEL.odo!=null&&f.odo!=null?FUEL.odo-f.odo:null,kmLive=FUEL.kmLive-f.kmLive;
+  // bagian perjalanan saat aplikasi tidak tersambung tidak terhitung → BBM dikoreksi dengan rasio km (odometer / km tercatat)
+  const cover=kmOdo!=null&&kmOdo>5&&kmLive>1?Math.min(1,kmLive/kmOdo):1,usedEst=used/Math.max(cover,.3);
+  const km=kmOdo??kmLive,eco=usedEst>1.5&&km>15?km/usedEst:(TRIP.fuel>0.5&&TRIP.km>5?TRIP.km/TRIP.fuel:null);
+  const left=Math.max(0,cap-usedEst);return{cap,used:usedEst,cover,km,eco,left,range:eco?left*eco:null}}
+function tankFull(liters){const prev=FUEL.full,ti=tankInfo();let msg='Titik isi penuh disimpan';
+  if(prev&&liters>0&&ti&&ti.used>5){const k=Math.min(2,Math.max(.5,(cfg.fuelK||1)*liters/ti.used));
+    FUEL.hist.push({t:Date.now(),filled:liters,counted:+ti.used.toFixed(2),cover:+ti.cover.toFixed(2),k:+k.toFixed(3)});FUEL.hist=FUEL.hist.slice(-10);
+    msg=`Diisi ${liters} L, tercatat ${ti.used.toFixed(1)} L (cakupan ${Math.round(ti.cover*100)}%) → koreksi BBM ${(cfg.fuelK||1).toFixed(2)} → ${k.toFixed(2)}`;
+    if(ti.cover>=.8){cfg.fuelK=+k.toFixed(3);save();$('fuelK').value=cfg.fuelK}else msg+=' (tidak dipakai: aplikasi terlalu sering tidak tersambung selama perjalanan)'}
+  FUEL.full={t:Date.now(),tot:FUEL.tot,kmLive:FUEL.kmLive,odo:FUEL.odo};fuelSave();logKey('Tangki penuh: '+msg);return msg}
 function tripTick(){const t=nowS(),dt=Math.min(2,t-tripLast);tripLast=t;if(!obdLive())return;
   const spd=V.spd??0,rpm=V.rpm??0;
-  if(rpm>300)TRIP.eng+=dt;if(spd>2){TRIP.move+=dt;TRIP.km+=spd*dt/3600}
-  const fr=fuelRate();if(fr&&rpm>300){TRIP.fuel+=fr.v*dt/3600;TRIP.fsrc=fr.src}
+  if(rpm>300)TRIP.eng+=dt;if(spd>2){TRIP.move+=dt;TRIP.km+=spd*dt/3600;FUEL.kmLive+=spd*dt/3600}
+  if(V.odo!=null&&V.odo>0)FUEL.odo=V.odo;
+  const fr=fuelRate();if(fr&&rpm>300){TRIP.fuel+=fr.v*dt/3600;TRIP.fsrc=fr.src;FUEL.tot+=fr.v*dt/3600}
   if(spd>TRIP.vmax)TRIP.vmax=spd;const b=boost();if(b!=null&&(TRIP.bmax==null||b>TRIP.bmax))TRIP.bmax=b;
   if(V.cool!=null&&(TRIP.cmax==null||V.cool>TRIP.cmax))TRIP.cmax=V.cool;
-  if(t-tripSaved>5){tripSaved=t;try{localStorage.setItem('hilux.trip',JSON.stringify(TRIP))}catch(e){}}}
+  if(t-tripSaved>5){tripSaved=t;fuelSave();try{localStorage.setItem('hilux.trip',JSON.stringify(TRIP))}catch(e){}}}
 const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} j ${m} m`:`${m} m ${s%60} d`};
 function tripHTML(){const avg=TRIP.move>30?TRIP.km/(TRIP.move/3600):null,eco=TRIP.fuel>0.05&&TRIP.km>0.2?TRIP.km/TRIP.fuel:null;
   const TRS={'Waktu mesin hidup':'Mesin','Kecepatan rata-rata':'Rata²','Kecepatan maks':'V maks','Suhu air maks':'Air maks','BBM terpakai':'BBM','Rata-rata BBM':'Irit'};
@@ -1308,6 +1329,8 @@ $('names').innerHTML=cfg.names.map((n,i)=>`<div class="field"><label for="nm${i}
 cfg.names.forEach((n,i)=>{$('nm'+i).oninput=e=>{cfg.names[i]=e.target.value||('Saluran '+(i+1));save();render()}});
 
 // koreksi BBM
+$('tankL').value=cfg.tankL||80;$('tankL').oninput=e=>{const n=parseFloat(e.target.value);if(n>=20&&n<=400){cfg.tankL=n;save()}};
+$('fillBtn').onclick=()=>{const l=parseFloat($('fillL').value);const m=tankFull(isFinite(l)?l:0);$('fillNote').textContent=m;$('fillL').value='';render()};
 $('fuelK').value=cfg.fuelK||1;$('fuelK').oninput=e=>{const n=parseFloat(e.target.value);if(n>=0.5&&n<=2){cfg.fuelK=n;save()}};
 // estimasi boost
 $('eng').value=cfg.eng||'1GD';$('eng').onchange=e=>{cfg.eng=e.target.value;save()};
@@ -1360,6 +1383,10 @@ function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed
     L.push(`  ${pos} ${id} ${x.fmt} ${f(x.p)} kPa ${f(x.t,0)}°C bat ${x.b??(x.bv!=null?x.bv+'V':'-')} rssi ${x.rssi} ${Math.round((Date.now()-x.seen)/1000)} dtk lalu${x.alarm?' ALARM':''}`)}
   if(!Object.keys(tires).length)L.push('  (tidak ada sensor terdeteksi)');
   L.push('','--- Tes lengkap ECU ---');if(REP.tests.length)for(const [c2,r] of REP.tests)L.push(c2.padEnd(5)+' → '+r);else L.push('(belum dijalankan)');
+  {const ti=tankInfo(),eco=TRIP.fuel>0.05&&TRIP.km>0.2?TRIP.km/TRIP.fuel:null;
+   L.push('','--- BBM & perjalanan ---','Perjalanan: '+TRIP.km.toFixed(1)+' km · BBM '+TRIP.fuel.toFixed(2)+' L ('+(TRIP.fsrc||'-')+') · '+(eco?eco.toFixed(1)+' km/L':'-')+' · mesin '+hms(TRIP.eng),
+    'Tangki: kapasitas '+(cfg.tankL||80)+' L · koreksi '+(cfg.fuelK||1)+(ti?' · sejak penuh '+ti.km.toFixed(1)+' km, '+ti.used.toFixed(1)+' L (cakupan '+Math.round(ti.cover*100)+'%) · sisa '+ti.left.toFixed(0)+' L · '+(ti.eco?ti.eco.toFixed(1)+' km/L':'-'):' · belum ada titik isi penuh'),
+    'Sensor tangki (012F): '+(V.fuel!=null?V.fuel.toFixed(1)+' %':'-')+' · odometer '+(FUEL.odo!=null?FUEL.odo.toFixed(1):'-')+' km',...FUEL.hist.map(h=>'  isi '+new Date(h.t).toLocaleDateString('id-ID')+': '+h.filled+' L vs tercatat '+h.counted+' L · cakupan '+Math.round(h.cover*100)+'% · k '+h.k))}
   L.push('','--- Riwayat peringatan ---',...(ALOG.length?ALOG.slice(-30):['(kosong)']));
   L.push('','--- Log koneksi penting ---',...(keyLines.length?keyLines.slice(-40):['(kosong)']));
   L.push('','--- Log (100 baris terakhir) ---',...logLines.slice(-100));
