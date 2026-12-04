@@ -251,6 +251,20 @@ nav.tabs button[aria-selected=true] svg{background:color-mix(in srgb,var(--or) 1
 .topt{border:2px solid var(--line);border-radius:14px;background:var(--panel2);padding:8px;display:grid;gap:6px;font-weight:600;font-size:14px;text-align:center}
 .topt[aria-pressed=true]{border-color:var(--or)}.topt .tiles{margin:0;display:block;pointer-events:none}.topt .tile{text-align:left}
 @media (max-width:700px){.tiles.ts-besar .tile .val{font-size:22px}.tiles.ts-besar .tile{padding:4px}.tiles.ts-kapsul .tile{padding:2px 10px;display:block}.tiles.ts-kapsul .tile .val{font-size:17px}.tiles.ts-bar .tb{height:3px;margin-top:2px}}
+
+/* ---- ukuran gauge ---- */
+@media (max-width:700px){
+  .gauges.gz-auto-dial,.gauges.gz-sedang{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .gauges.gz-auto-dial .g,.gauges.gz-sedang .g,.gauges.gz-besar .g{aspect-ratio:1/1!important}
+  .gauges.gz-auto-dial .g svg,.gauges.gz-sedang .g svg,.gauges.gz-besar .g svg{inset:3%;width:94%;height:94%}
+  .gauges.gz-auto-dial .g .val,.gauges.gz-sedang .g .val,.gauges.gz-besar .g .val{font-size:clamp(22px,7vw,40px)!important}
+  .gauges.gz-auto-dial .g .lab,.gauges.gz-auto-dial .g .u,.gauges.gz-sedang .g .lab,.gauges.gz-sedang .g .u,.gauges.gz-besar .g .lab,.gauges.gz-besar .g .u{font-size:13px!important}
+  .gauges.gz-besar{grid-template-columns:minmax(0,1fr)!important}.gauges.gz-besar .g{max-width:420px;margin-inline:auto;width:100%}
+}
+@media (min-width:561px) and (max-width:700px){.gauges.gz-auto-dial,.gauges.gz-sedang{grid-template-columns:repeat(2,minmax(0,1fr))!important}.gauges.gz-auto-dial .g,.gauges.gz-sedang .g{max-height:44vh;aspect-ratio:auto!important;height:min(44vh,calc((100vw - 40px)/2))}
+  .gauges.gz-besar{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (min-width:701px){.gauges.gz-besar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.gauges.gz-besar .g{aspect-ratio:1/0.9}.gauges.gz-besar .g .val{font-size:clamp(36px,4vw,56px)!important}
+  .gauges.gz-kecil{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 </style>
 <script>/* tema diterapkan sebelum halaman tampil, supaya tidak berkedip */
 try{const c=JSON.parse(localStorage.getItem('hilux.cfg')||'{}'),m=c.theme||'dark',hm=x=>{const[a,b]=String(x).split(':');return(+a||0)*60+(+b||0)},d=new Date(),n=d.getHours()*60+d.getMinutes(),f=hm(c.lightFrom||'06:00'),t=hm(c.lightTo||'18:00');
@@ -408,6 +422,7 @@ document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(m
       </div>
       <div class="card" style="grid-column:1/-1">
         <h2>Gaya gauge</h2>
+        <div class="row" style="margin-bottom:10px"><span>Ukuran gauge</span><div class="seg" id="gsize" role="group" aria-label="Ukuran gauge"></div></div>
         <div class="gpick" id="gpick"></div>
       </div>
       <div class="card" style="grid-column:1/-1">
@@ -510,7 +525,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04k';
+const APP_VER='2026.12.04l';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -1020,7 +1035,7 @@ const GSTYLES={
     for(const[x,y]of[[14,14],[186,14],[14,186],[186,186]])sc+=`<circle cx="${x}" cy="${y}" r="6" fill="#3b3f42"/><line x1="${x-4}" y1="${y-4}" x2="${x+4}" y2="${y+4}" stroke="#16181a" stroke-width="1.6"/>`;
     return`<rect x="1" y="1" width="198" height="198" rx="22" fill="#1c1e20"/>${sc}<circle cx="100" cy="100" r="93" fill="#0c0d0e" stroke="#2c2f31" stroke-width="3"/>`+
       redZone(sp,84,9,.85)+dialTicks(sp,90,76,84,61,W,W,18).replace(/stroke-width="3"/g,'stroke-width="4.5"')+
-      txt(sp,{lab:124,val:152,pk:173,fs:20,lc:'#9c9c96',vc:W,ls:11})+pkTick(sp,72,90,'#3fd07a')+
+      txt(sp,{lab:122,val:154,pk:176,fs:27,lc:'#b4b4ae',vc:W,ls:13})+pkTick(sp,72,90,'#3fd07a')+
       `<g class="needle"><path d="M97 120 L97 ${100-66} L100 ${100-86} L103 ${100-66} L103 120 Z" fill="${W}"/><rect x="97" y="${100-66}" width="6" height="16" fill="#ff8c1a"/></g><circle cx="100" cy="100" r="9" fill="#2c2f31" stroke="#55595c" stroke-width="2"/>`}},
   minimal:{name:'Minimal tipis',a0:-130,a1:130,svg:sp=>arcTrack(sp,88,3)+redZone(sp,88,3,.9)+arcVal(sp,88,7)+pkLine(sp,80,96)},
   gradasi:{name:'Gradasi warna',a0:-120,a1:120,svg:sp=>{const id='g'+sp.k;
@@ -1030,6 +1045,8 @@ const GSTYLES={
       `<g class="needle"><path d="M93 1 L107 1 L100 14 Z" fill="#e8eef0"/><rect x="98.5" y="12" width="3" height="18" rx="1.5" fill="#e8eef0"/></g>`}},
 };
 const GKEYS=Object.keys(GSTYLES);
+const DIAL=new Set(['analog','retro','chrome','putih','carbon','pesawat','sport','led','neon','klasik','minimal','gradasi']);
+const GSIZES={auto:'Otomatis',kecil:'Kecil',sedang:'Sedang',besar:'Besar'};
 // Skala gauge boost ikut batas peringatan (turbo upgrade bisa >2 bar): minimal 300 kPa, dibulatkan ke 50 kPa
 function boostScale(){return Math.max(300,Math.ceil((cfg.tboost||160)*1.2/50)*50)}
 function gspec(g,style){const st=GSTYLES[style];if(g.boost)g.max=boostScale();let dmin=g.min,dmax=g.max,u=g.u,w=g.w&&g.w();
@@ -1053,6 +1070,9 @@ function paintGauge(e,f,col,pf,showPk){const sp=e.sp,st=e.st;
 let GEL={};
 function buildGauges(){const style=GSTYLES[cfg.gstyle]?cfg.gstyle:'klasik';
   $('gauges').innerHTML=G.map(g=>gaugeHTML(g,style,'')).join('');
+  // ukuran gauge: gaya berjarum (dial) butuh bentuk bujur sangkar supaya angkanya terbaca
+  const gz=cfg.gsize||'auto',isDial=DIAL.has(style);$('gauges').className='gauges gz-'+(gz==='auto'?(isDial?'auto-dial':'auto'):gz);
+  if($('gsize'))setH($('gsize'),Object.entries(GSIZES).map(([k,n])=>`<button data-gz="${k}" aria-pressed="${k===gz}">${n}</button>`).join(''));
   GEL={};for(const g of G)GEL[g.k]=gaugeRefs($('g-'+g.k),g,style);
   const gl=$('gstyleLbl');if(gl)gl.textContent=GSTYLES[style].name;
   const pick=$('gpick');if(pick){pick.innerHTML=GKEYS.map(k=>`<button class="gopt" data-gs="${k}" aria-pressed="${k===style}"><div class="gprev">${gaugeHTML(G[0],k,'pv-'+k+'-')}</div><span>${GSTYLES[k].name}</span></button>`).join('');
@@ -1546,6 +1566,7 @@ $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gs
 $('tpick').onclick=e=>{const b=e.target.closest('[data-ts]');if(!b)return;cfg.tstyle=b.dataset.ts;save();applyTileStyle()};
 $('tnext').onclick=()=>{const i=TKEYS.indexOf(cfg.tstyle||'kartu');cfg.tstyle=TKEYS[(i+1)%TKEYS.length];save();applyTileStyle()};
 applyTileStyle();
+$('gsize').onclick=e=>{const b=e.target.closest('[data-gz]');if(!b)return;cfg.gsize=b.dataset.gz;save();buildGauges()};
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
 let gRebuild=0;const rebuildSoon=()=>{clearTimeout(gRebuild);gRebuild=setTimeout(buildGauges,300)};
 ['ubo','tcool','tiat','tboost'].forEach(id=>$(id).addEventListener('input',rebuildSoon));$('ubo').addEventListener('change',rebuildSoon);
