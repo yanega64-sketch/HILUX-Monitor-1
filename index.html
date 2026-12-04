@@ -361,7 +361,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <h2>Batas peringatan</h2>
         <div class="field"><label for="tcool">Suhu air ≥ (°C)</label><input type="number" id="tcool"></div>
         <div class="field"><label for="tiat">Suhu intake ≥ (°C)</label><input type="number" id="tiat"></div>
-        <div class="field"><label for="tboost">Boost ≥ (kPa)</label><input type="number" id="tboost"></div>
+        <div class="field"><label for="tboost">Boost ≥ (kPa) <span id="tboostU" style="opacity:.7"></span></label><input type="number" id="tboost"></div>
         <div class="field"><label for="tvolt">Tegangan &lt; (V, mesin hidup)</label><input type="number" step="0.1" id="tvolt"></div>
         <div class="field"><label for="tlow">Ban kurang angin &lt; (kPa)</label><input type="number" id="tlow"></div>
         <div class="field"><label for="thigh">Ban terlalu tinggi &gt; (kPa)</label><input type="number" id="thigh"></div>
@@ -438,7 +438,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.03';
+const APP_VER='2026.12.04b';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -461,7 +461,17 @@ const ELM={
   lines:r=>r.replace(/>/g,'').split(/[\r\n]+/).map(l=>l.replace(/\s/g,'').toUpperCase()).filter(Boolean),
   flat:r=>r.replace(/>/g,'').split(/[\r\n]+/).map(l=>l.trim()).filter(Boolean).join(' | '),
   hex(s){if(!s||s.length%2||!/^[0-9A-F]+$/.test(s))return null;const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.substr(i,2),16));return o},
-  mode01(r,pid,n){const pre='41'+h2(pid);for(const l of ELM.lines(r)){if(!l.startsWith(pre))continue;const b=ELM.hex(l.slice(4));if(b&&b.length>=n)return b.slice(0,n)}return null},
+  // Jawaban bisa satu baris ("410C1AF8") atau multi-frame CAN untuk PID panjang (70, 6D, 69…):
+  // "00D" / "0:41700F0A1B..." / "1:...". Frame bernomor digabung dulu, lalu dicari awalan 41xx.
+  frames(r){const out=[];let grp=null,len=0;
+    for(const l of ELM.lines(r)){if(/NODATA|SEARCHING|STOPPED|ERROR|UNABLE|\?/.test(l))continue;
+      const m=/^([0-9A-F]):([0-9A-F]+)$/.exec(l);
+      if(m){if(m[1]==='0'){if(grp)out.push(grp);grp={hx:'',len}}if(grp)grp.hx+=m[2];continue}
+      if(/^[0-9A-F]{3}$/.test(l)){len=parseInt(l,16);continue}
+      out.push({hx:l,len:0})}
+    if(grp)out.push(grp);
+    return out.map(f=>f.len?f.hx.slice(0,f.len*2):f.hx)},
+  mode01(r,pid,n){const pre='41'+h2(pid);for(const l of ELM.frames(r)){if(!l.startsWith(pre))continue;const b=ELM.hex(l.slice(4,4+Math.floor((l.length-4)/2)*2));if(b&&b.length>=n)return b.slice(0,n)}return null},
   supported(r,base){const pre='41'+h2(base),out=new Set();for(const l of ELM.lines(r)){if(!l.startsWith(pre))continue;const b=ELM.hex(l.slice(4));if(!b||b.length<4)continue;
     for(let i=0;i<4;i++)for(let bit=0;bit<8;bit++)if(b[i]&(0x80>>bit)){const p=base+i*8+bit+1;if(p<=255)out.add(p)}}return out},
   dtcs(r){let hx='';for(const l of ELM.lines(r)){if(l.includes('NODATA')||l.includes('SEARCHING'))continue;const c=l.indexOf(':');if(c>=0)hx+=l.slice(c+1);else if(l.length>3)hx+=l}
@@ -484,7 +494,20 @@ const PIDS={
   // Boost pressure control (SAE J1979 $70): A=bit dukungan, B-C=boost diperintahkan A, D-E=boost aktual A (×0,03125 kPa, absolut)
   0x70:['map70',5,b=>{if(b[0]&1)V.bcmd=(b[1]*256+b[2])*0.03125;return b[0]&2?(b[3]*256+b[4])*0.03125:NaN},'Boost pressure control'],
   // Intake manifold absolute pressure presisi ($87): A=bit dukungan, B-C=sensor A (×0,03125 kPa)
-  0x87:['map87',3,b=>b[0]&1?(b[1]*256+b[2])*0.03125:NaN,'MAP presisi']};
+  0x87:['map87',3,b=>b[0]&1?(b[1]*256+b[2])*0.03125:NaN,'MAP presisi'],
+  // Pengganti untuk ECU yang tidak punya 23/2C/5E (contoh: Hilux 2GD):
+  // $6D sistem tekanan BBM: A=bit, B-C=rail diminta, D-E=rail aktual (×10 kPa)
+  0x6D:['rail',5,b=>{if(b[0]&1)V.railCmd=(b[1]*256+b[2])*10/1000;return b[0]&2?(b[3]*256+b[4])*10/1000:b[0]&1?V.railCmd:NaN},'Fuel rail (6D)'],
+  // $69 EGR: A=bit, B=EGR diminta %, C=EGR aktual %
+  0x69:['egr',3,b=>b[0]&2?b[2]*100/255:b[0]&1?b[1]*100/255:NaN,'EGR (69)'],
+  // $9D laju BBM mesin: A-B ×0,02 g/dtk → L/jam (solar 835 g/L)
+  0x9D:['rate',2,b=>(b[0]*256+b[1])*0.02*3600/835,'Laju BBM (9D)'],
+  // $77 suhu udara setelah intercooler: A=bit, B=bank1 sensor1
+  0x77:['cac',2,b=>b[0]&1?b[1]-40:b[0]&2?b[2]-40:NaN,'Suhu intercooler'],
+  // $A6 odometer: ×0,1 km
+  0xA6:['odo',4,b=>((b[0]*16777216)+(b[1]<<16)+(b[2]<<8)+b[3])/10,'Odometer']};
+// PID pengganti: dipakai yang pertama didukung ECU
+const ALT=[[0x23,0x6D],[0x2C,0x69],[0x5E,0x9D]];
 const BOOST_SRC={auto:'Otomatis','70':'0170 · Boost pressure control','87':'0187 · MAP presisi','0B':'010B · MAP standar',est:'Estimasi dari MAF + RPM + suhu intake'};
 const ENG={'1GD':{n:'1GD-FTV 2.8 L',l:2.755},'2GD':{n:'2GD-FTV 2.4 L',l:2.393}};
 // Estimasi tekanan intake (speed-density dibalik): massa udara/detik = ρ · VE · Vd · rpm/120, ρ = P/(R·T)
@@ -504,9 +527,13 @@ function pedalPct(raw,pid){if(pid===0x5A)return Math.min(100,Math.max(0,raw));
   if(PED.min==null||raw<PED.min)PED.min=raw;if(PED.max==null||raw>PED.max)PED.max=raw;
   const span=Math.max(PED.max-PED.min,55);return Math.min(100,Math.max(0,(raw-PED.min)/span*100))}
 function boostPid(sup,off){const m=cfg.bsrc||'auto';if(m==='est')return'est';if(m!=='auto')return parseInt(m,16);
-  for(const p of[0x70,0x87,0x0B])if(sup.has(p)&&!off.has(p))return p;return sup.has(0x10)&&!off.has(0x10)?'est':0x0B}
+  // yang pernah berhasil didahulukan, supaya percobaan ulang PID yang gagal tidak memutus boost
+  for(const p of[0x70,0x87,0x0B])if(OBD.okEver.has(p)&&!off.has(p))return p;
+  for(const p of[0x70,0x87,0x0B])if(sup.has(p)&&!off.has(p)&&!OBD.dead.has(p))return p;return sup.has(0x10)&&!off.has(0x10)?'est':0x0B}
 const FAST=[0x0C,'BOOST',0x0D,0x04,'PEDAL'];
-const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E];
+const SLOW=[0x05,0x0F,0x42,0x33,0x23,0x2C,0x2F,0x46,0x5C,0x10,0x5E,0x77];
+const SLOW2=[0xA6];// sangat jarang (tiap 50 siklus)
+const pickAlt=(list,sup)=>list.filter(p=>{const a=ALT.find(x=>x.includes(p));return!a||a.find(q=>sup.has(q))===p});
 
 // ---------- adapter OBD (ELM327 BLE) ----------
 // Service UART yang dipakai adapter ELM327 Bluetooth LE di pasaran:
@@ -518,7 +545,7 @@ const UART_BASE=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000
 const normUUID=u=>{u=String(u||'').trim().toLowerCase();if(/^[0-9a-f]{4}$/.test(u))return'0000'+u+'-0000-1000-8000-00805f9b34fb';return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(u)?u:null};
 const uartList=()=>{const c=normUUID(cfg.obdSvc);return c&&!UART_BASE.includes(c)?[c,...UART_BASE]:UART_BASE};
 const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
-const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},queue:[],info:'',proto:'',rate:0,manual:false,
+const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},okEver:new Set(),dead:new Set(),retries:{},pause:{},queue:[],info:'',proto:'',rate:0,manual:false,
   set(s){this.state=s;render()},
   // quick=true: pemilih Bluetooth hanya menampilkan adapter terakhir (cukup satu ketukan)
   async connect(quick){
@@ -578,16 +605,25 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         const BP=this.bp=boostPid(this.supported,this.off);const manual=(cfg.bsrc||'auto')!=='auto';
         const EST=BP==='est',BPP=EST?0x10:BP;
         const PP=this.pp=pedalPid(this.supported,this.off);
-        let list=(cycle%5===0?FAST.concat(SLOW):FAST).map(p=>p==='BOOST'?BPP:p==='PEDAL'?(PP??0x11):p);
-        if(EST&&cycle%2===0)list.push(0x0F,0x2C);
-        list=[...new Set(list)].filter(p=>(p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)));
+        let list=(cycle%5===0?FAST.concat(SLOW,ALT.flat()):FAST).map(p=>p==='BOOST'?BPP:p==='PEDAL'?(PP??0x11):p);
+        if(cycle%50===0)list.push(...SLOW2);
+        if(EST&&cycle%2===0)list.push(0x0F,0x2C,0x69);
+        const nowT=Date.now();
+        list=pickAlt([...new Set(list)],this.supported).filter(p=>(p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT)));
         let ok=0;
         for(const pid of list){if(!alive())return;
           try{const val=await this.q(pid);V[PIDS[pid][0]]=val;ok++;cnt++;this.fails[pid]=0;
+            if(!this.okEver.has(pid)){this.okEver.add(pid);if(this.retries[pid])logKey('PID '+h2(pid)+' akhirnya menjawab')}
             if(pid===PP)V.pedal=pedalPct(val,pid);
             if(pid===0x0D){SPD.obdT=Date.now();SPD.src='obd'}
             if(pid===BPP){if(EST){const m=estMap();if(m!=null)V.map=m}else V.map=val;const b=boost();if(b!=null&&b>peak)peak=b}}
-          catch(e){this.fails[pid]=(this.fails[pid]||0)+1;if(this.fails[pid]>=8){this.off.add(pid);log('PID '+h2(pid)+' dimatikan (tidak ada data)')}}}
+          catch(e){this.fails[pid]=(this.fails[pid]||0)+1;
+            if(this.fails[pid]>=8){this.fails[pid]=0;
+              // PID yang pernah menjawab (mis. 0D kecepatan) tidak dimatikan, hanya dijeda 3 detik
+              if(this.okEver.has(pid)){this.pause[pid]=Date.now()+3000}
+              else{this.off.add(pid);this.retries[pid]=(this.retries[pid]||0)+1;
+                if(this.retries[pid]>=3){this.off.delete(pid);this.dead.add(pid);logKey('PID '+h2(pid)+' diklaim didukung ECU tapi tidak pernah menjawab — dilewati')}
+                else log('PID '+h2(pid)+' dimatikan sementara (tidak ada data, percobaan '+this.retries[pid]+'/3)')}}}}
         if(!list.length)await sleep(500);else if(!ok)empty++;else empty=0;
         if(empty>=3){for(const k in V)delete V[k];empty=0;this.live=false;await this.ecu(g)}
         if(this.off.size&&Date.now()-(this.offRetry||0)>30000){this.offRetry=Date.now();
@@ -620,7 +656,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         if(all.size){let base=0x20;
           while(all.has(base)&&base<0xE0){const more=ELM.supported(await this.send('01'+h2(base),3000).catch(()=>''),base);if(!more.size)break;more.forEach(x=>all.add(x));base+=0x20}
           await this.send('ATAT1',2000).catch(()=>'');
-          this.supported=all;this.off.clear();this.fails={};
+          this.supported=all;this.off.clear();this.fails={};this.dead.clear();this.retries={};this.pause={};this.okEver.clear();
           this.proto=ELM.flat(await this.send('ATDP').catch(()=>''));
           const dpn=ELM.flat(await this.send('ATDPN').catch(()=>'')).replace(/[^0-9A-C]/gi,'').slice(-1);
           if(dpn&&dpn!=='0'){cfg.obdProto=dpn;save()}
@@ -763,7 +799,7 @@ function simStep(){tt+=0.2;const s=SC[scen];
     x.p=ap(x.p,leak===pos?150:x.base+(sim.spd/100)*6,leak===pos?.01:.02)+nz(.4);x.t=ap(x.t,31+sim.spd/9,.01);if(Math.random()<.25||leak===pos)x.seen=Date.now()}}
 
 // ---------- tampilan ----------
-const G=[{k:'boost',lab:'Boost',min:-20,max:200,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
+const G=[{k:'boost',lab:'Boost',min:-20,max:300,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
   {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
 // ---------- gaya gauge (10 pilihan) ----------
 const GC={n:'#3fd0e0',a:'#ffbf3c',r:'#ff4d4d',off:'#55636b'};
@@ -813,7 +849,9 @@ const GSTYLES={
       `<rect x="70" y="140" width="60" height="26" rx="4" fill="#2a2418"/>`+(sp.boost?`<g class="pkm" opacity="0"><line x1="100" y1="${100-74}" x2="100" y2="${100-90}" stroke="#c0392b" stroke-width="4"/></g>`:'')+needle(sp,80,'#c0392b')+svgTexts(sp,{lab:124,val:154,pk:181,fs:20,lc:'#5a4d32',vc:'#efe4c8'})},
 };
 const GKEYS=Object.keys(GSTYLES);
-function gspec(g,style){const st=GSTYLES[style];let dmin=g.min,dmax=g.max,u=g.u,w=g.w&&g.w();
+// Skala gauge boost ikut batas peringatan (turbo upgrade bisa >2 bar): minimal 300 kPa, dibulatkan ke 50 kPa
+function boostScale(){return Math.max(300,Math.ceil((cfg.tboost||160)*1.2/50)*50)}
+function gspec(g,style){const st=GSTYLES[style];if(g.boost)g.max=boostScale();let dmin=g.min,dmax=g.max,u=g.u,w=g.w&&g.w();
   if(g.boost){u=cfg.ubo;dmin=conv(g.min,u);dmax=conv(g.max,u);w=cfg.tboost}
   return{k:g.k,boost:!!g.boost,lab:g.lab,u,dmin,dmax,warnF:Math.min(1,Math.max(0,(w-g.min)/(g.max-g.min))),a0:st.a0??0,a1:st.a1??0,cx:100,cy:st.cy??100}}
 function gaugeHTML(g,style,idp){const sp=gspec(g,style);sp.k=idp+g.k;
@@ -842,9 +880,9 @@ function buildGauges(){const style=GSTYLES[cfg.gstyle]?cfg.gstyle:'klasik';
 $('gauges').addEventListener('dblclick',e=>{if(e.target.closest('[data-k=boost]'))peak=0});
 let lastTap=0;$('gauges').addEventListener('touchend',e=>{if(!e.target.closest('[data-k=boost]'))return;const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
 const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['pedal','Pedal gas','%',0,'PEDAL'],['thr','Throttle','%',0,0x11],
-  ['rail','Fuel rail','MPa',1,0x23],['egr','EGR','%',0,0x2C],['oil','Suhu oli','°C',0,0x5C],['amb','Suhu luar','°C',0,0x46],
-  ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,0x5E],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70]];
-const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "MAF": "MAF"};
+  ['rail','Fuel rail','MPa',1,[0x23,0x6D]],['egr','EGR','%',0,[0x2C,0x69]],['oil','Suhu oli','°C',0,0x5C],['cac','Intercooler','°C',0,0x77],['amb','Suhu luar','°C',0,0x46],
+  ['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
+const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
 $('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab"><span class="lf">${x[1]}</span><span class="ls">${TSH[x[1]]||x[1]}</span></div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div></div>`).join('');
 
 const sup=()=>demo?DEMO_SUP:OBD.supported;
@@ -909,9 +947,10 @@ function drawLive(dt){
     if(g.boost)setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}
   const hasPedal=S.has(0x5A)||S.has(0x49);
   for(const x of T){const t=TEL[x[0]];
-    t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):x[0]==='spd'?false:(S.size>0&&!S.has(x[4]));
+    const hasP=p=>Array.isArray(p)?p.some(q=>S.has(q)):S.has(p);
+    t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):x[0]==='spd'?false:(S.size>0&&!hasP(x[4]))||(x[0]==='bcmdD'&&OBD.dead.has(0x70));
     if(x[0]==='spd')setT(t.u,SPD.src==='gps'?'km/j · GPS':'km/j');
-    if(x[0]==='rate'){const fr=live?fuelRate():null;t.el.hidden=!fr&&!(S.has(0x5E));setT(t.u,fr&&fr.src==='estimasi'?'L/j · est.':'L/j')}
+    if(x[0]==='rate'){const fr=live?fuelRate():null;t.el.hidden=!fr&&!(S.has(0x5E)||S.has(0x9D));setT(t.u,fr&&fr.src==='estimasi'?'L/j · est.':'L/j')}
     let rv=live?(x[0]==='rate'?(fuelRate()||{}).v??null:V[x[0]]):null,dp=x[3];
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
@@ -1154,6 +1193,7 @@ $('termf').onsubmit=async e=>{e.preventDefault();const c=$('cmd').value.trim().t
 // pengaturan
 $('ubo').value=cfg.ubo;$('uti').value=cfg.uti;$('snd').setAttribute('aria-checked',cfg.snd);$('pin').value=cfg.pin;
 for(const k of['tcool','tiat','tboost','tvolt','tlow','thigh','ttemp']){$(k).value=cfg[k];$(k).oninput=e=>{const n=parseFloat(e.target.value);if(isFinite(n)){cfg[k]=n;save()}}}
+function tboostHint(){const el=$('tboostU');if(el)el.textContent='= '+(cfg.tboost/100).toFixed(2)+' bar / '+(cfg.tboost*0.145038).toFixed(1)+' psi · skala gauge '+boostScale()+' kPa'}tboostHint();$('tboost').addEventListener('input',tboostHint);
 $('ubo').onchange=e=>{cfg.ubo=e.target.value;save();render()};$('uti').onchange=e=>{cfg.uti=e.target.value;save();render()};
 $('snd').onclick=e=>{cfg.snd=!cfg.snd;e.currentTarget.setAttribute('aria-checked',cfg.snd);save()};
 $('obdSvc').value=cfg.obdSvc||'';$('obdSvc').oninput=e=>{cfg.obdSvc=e.target.value.trim();save()};
@@ -1168,10 +1208,10 @@ $('eng').value=cfg.eng||'1GD';$('eng').onchange=e=>{cfg.eng=e.target.value;save(
 $('ve').value=cfg.ve||0.88;$('ve').oninput=e=>{const n=parseFloat(e.target.value);if(n>=0.6&&n<=1.1){cfg.ve=n;save()}};
 // sumber boost
 $('bsrc').innerHTML=Object.entries(BOOST_SRC).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');$('bsrc').value=cfg.bsrc||'auto';
-$('bsrc').onchange=e=>{cfg.bsrc=e.target.value;save();delete V.map;peak=0;OBD.off.delete(0x70);OBD.off.delete(0x87);OBD.off.delete(0x0B);render()};
+$('bsrc').onchange=e=>{cfg.bsrc=e.target.value;save();delete V.map;peak=0;OBD.off.delete(0x70);OBD.off.delete(0x87);OBD.off.delete(0x0B);OBD.dead.delete(0x70);OBD.dead.delete(0x87);OBD.dead.delete(0x0B);render()};
 $('btest').onclick=async()=>{const o=$('bout');if(!obdLive()){o.textContent='Tunggu sampai OBD terhubung.';return}
   o.textContent='Menguji…';const rows=[];
-  for(const [pid,n] of [[0x0B,1],[0x70,5],[0x87,3],[0x33,1],[0x10,2]]){let raw='';
+  for(const [pid,n] of [[0x0B,1],[0x70,5],[0x87,3],[0x33,1],[0x10,2]]){if(pid===0x0B&&!demo&&!OBD.supported.has(0x0B))continue;let raw='';
     try{raw=demo?(pid===0x0B?'410B'+h2(V.map):pid===0x33?'413364':'NO DATA'):await OBD.request('01'+h2(pid),3000)}catch(e){raw='! '+e.message}
     const b=ELM.mode01(raw,pid,n);let val=null;if(b){const save=V.bcmd;val=PIDS[pid][2](b);if(pid!==0x70)V.bcmd=save}
     const ok=val!=null&&isFinite(val);
@@ -1190,7 +1230,7 @@ $('recSave').onclick=()=>{if(!REC.rows.length){$('recInfo').textContent='Belum a
 $('recCopy').onclick=async()=>{try{await navigator.clipboard.writeText(recCSV());$('recInfo').textContent='CSV disalin'}catch(e){$('recInfo').textContent='Gagal menyalin'}};
 // laporan masalah
 const REP={tests:[]};
-const REP_CMDS=['ATI','ATRV','ATDP','0100','0120','0140','0160','010C','010D','0105','010F','010B','0170','0187','0110','0133','0142','0111','0149','015A','012F','015E','015C','0123'];
+const REP_CMDS=['ATI','ATRV','ATDP','0100','0120','0140','0160','0180','01A0','010C','010D','0105','010F','010B','0170','0187','0110','0133','0142','0111','0149','015A','012F','015E','019D','015C','0123','016D','0169','0177','01A6'];
 async function repRunTests(){const info=$('repInfo');if(!obdLive()){info.textContent='Sambungkan OBD dulu (atau aktifkan mode demo)';return}
   $('repTest').disabled=true;REP.tests=[];
   for(let i=0;i<REP_CMDS.length;i++){const c=REP_CMDS[i];info.textContent=`Menguji ${c} (${i+1}/${REP_CMDS.length})…`;
@@ -1204,7 +1244,7 @@ function repBuild(){const L=[],f=(v,d=1)=>v==null||!isFinite(v)?'-':(+v).toFixed
     'Kamera (getUserMedia): '+!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)+' · kamera dipilih: '+(cfg.camId?'ya':'-'),'Web Bluetooth: '+c.bt+' · requestLEScan: '+c.scan+' · watchAdvertisements: '+c.watch+' · getDevices: '+c.getDevices,'');
   L.push('--- OBD ---','Status: '+OBD.state+' · live: '+OBD.live,'Perangkat: '+(cfg.obdDev?cfg.obdDev.name:'-')+' · UUID kustom: '+(cfg.obdSvc||'-'),
     'Adapter: '+(OBD.info||'-')+' · Protokol: '+(OBD.proto||'-')+' · protokol tersimpan: '+(cfg.obdProto||'-'),'Kecepatan data: '+f(OBD.rate)+'/dtk',
-    'PID didukung: '+([...(demo?DEMO_SUP:OBD.supported)].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan: '+([...OBD.off].map(h2).join(' ')||'-'),
+    'PID didukung: '+([...(demo?DEMO_SUP:OBD.supported)].sort((a,b)=>a-b).map(h2).join(' ')||'-'),'PID dimatikan sementara: '+([...OBD.off].map(h2).join(' ')||'-'),'PID tidak pernah menjawab: '+([...OBD.dead].map(h2).join(' ')||'-'),'PID menjawab: '+([...OBD.okEver].sort((a,b)=>a-b).map(h2).join(' ')||'-'),
     'Sumber boost: '+(cfg.bsrc||'auto')+' → '+(OBD.bp==='est'?'estimasi MAF':'01'+h2(OBD.bp||0x0B))+' · mesin '+(cfg.eng||'1GD')+' · VE '+(cfg.ve||0.88),
     'Sumber BBM: '+((fuelRate()||{}).src||'-')+' · koreksi '+(cfg.fuelK||1)+' · Sumber pedal: '+(OBD.pp?'01'+h2(OBD.pp):'throttle 0111')+' · Sumber kecepatan: '+(SPD.src||'-')+(SPD.err?' (GPS: '+SPD.err+')':''),'');
   L.push('--- Nilai saat ini ---',Object.keys(V).sort().map(k=>k+'='+f(V[k],2)).join('  ')||'-','Boost: '+f(boost(),1)+' kPa · puncak '+f(peak,1),'');
