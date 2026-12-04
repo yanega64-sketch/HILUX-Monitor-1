@@ -123,7 +123,8 @@ nav.tabs button svg{width:24px;height:24px}
 nav.tabs button[aria-selected=true]{color:var(--or)}
 .gbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}.gbar .note{margin:0;flex:1 1 260px}
 .g .lab,.g .val,.g .u,.g .pk{position:relative}
-.s-analog .t,.s-retro .t{display:none}
+.s-analog .t,.s-retro .t,.s-chrome .t,.s-putih .t,.s-carbon .t,.s-pesawat .t{display:none}
+.s-minimal .val{font-weight:300}.s-gradasi .t{padding-top:16%}
 .s-sport .t{padding-top:14%}
 .s-semi .t{padding-top:30%}
 .s-digital .val{font-size:clamp(40px,4.6vw,66px)}.s-digital .t{padding-top:0;padding-bottom:12%}
@@ -229,6 +230,27 @@ nav.tabs button[aria-selected=true] svg{background:color-mix(in srgb,var(--or) 1
 @media(max-width:600px){.truckwrap{grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr);gap:12px}.truck{height:340px}.col{gap:70px}.tc.big .p{font-size:30px}.g .val{font-size:34px}.chips{margin-inline-start:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:700px){.themeBtn{min-height:28px;min-width:28px;padding:0 6px}.themeBtn span{display:none}.tseg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---- gaya kotak data ---- */
+.tb{display:none;height:5px;border-radius:3px;background:var(--line);margin-top:7px;overflow:hidden}.tb i{display:block;height:100%;width:0;background:var(--cy);border-radius:3px;transition:width .25s}
+.tile.al .tb i{background:var(--rd)}
+.tiles.ts-bar .tb{display:block}
+.tiles.ts-garis .tile{background:transparent;box-shadow:none}.tiles.ts-garis .tile::before{display:none}
+.tiles.ts-besar .tile{text-align:center;padding:12px 8px 14px}.tiles.ts-besar .tile .val{font-size:40px;line-height:1}.tiles.ts-besar .tile .val small{display:block;margin:2px 0 0}
+.tiles.ts-besar .tile::before{left:30%;right:30%;top:auto;bottom:0;width:auto;height:3px;border-radius:3px 3px 0 0}
+.tiles.ts-neon .tile{background:color-mix(in srgb,var(--panel) 85%,#000);border-color:color-mix(in srgb,var(--cy) 40%,var(--line))}.tiles.ts-neon .tile::before{display:none}
+.tiles.ts-neon .tile .v{color:var(--cy);text-shadow:0 0 12px color-mix(in srgb,var(--cy) 65%,transparent)}.tiles.ts-neon .tile.al .v{color:var(--rd);text-shadow:0 0 12px var(--rd)}
+.tiles.ts-lcd .tile{background:linear-gradient(180deg,#0f1f13,#0a160d);border-color:#1f3a24}.tiles.ts-lcd .tile::before{background:#3dff6a}
+.tiles.ts-lcd .tile .v{font-family:ui-monospace,Menlo,"Courier New",monospace;font-weight:700;color:#7dff9a;text-shadow:0 0 6px #3dff6a99}.tiles.ts-lcd .lab,.tiles.ts-lcd small{color:#5fbf73!important}
+.tiles.ts-kapsul .tile{border-radius:999px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 18px}.tiles.ts-kapsul .tile::before{display:none}.tiles.ts-kapsul .tile .val{font-size:24px}
+.tiles.ts-retro .tile{background:#efe4c8;border-color:#b9a77c}.tiles.ts-retro .lab,.tiles.ts-retro small{color:#6a5c3c!important}.tiles.ts-retro .v{color:#2a2418}.tiles.ts-retro .tile::before{background:#c0392b}
+.tiles.ts-amber .tile{background:#140d02;border-color:#3a2606}.tiles.ts-amber .tile::before{background:#ffb02e}.tiles.ts-amber .v{color:#ffb02e;text-shadow:0 0 8px #ff9d0066}.tiles.ts-amber .lab,.tiles.ts-amber small{color:#b5832f!important}
+.tiles.ts-kaca .tile{background:color-mix(in srgb,var(--panel) 55%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-color:color-mix(in srgb,var(--ink) 12%,transparent)}.tiles.ts-kaca .tile::before{display:none}
+.tiles.ts-retro .tile.al,.tiles.ts-lcd .tile.al,.tiles.ts-amber .tile.al{box-shadow:inset 0 0 0 2px var(--rd)}
+.tpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.topt{border:2px solid var(--line);border-radius:14px;background:var(--panel2);padding:8px;display:grid;gap:6px;font-weight:600;font-size:14px;text-align:center}
+.topt[aria-pressed=true]{border-color:var(--or)}.topt .tiles{margin:0;display:block;pointer-events:none}.topt .tile{text-align:left}
+@media (max-width:700px){.tiles.ts-besar .tile .val{font-size:22px}.tiles.ts-besar .tile{padding:4px}.tiles.ts-kapsul .tile{padding:2px 10px;display:block}.tiles.ts-kapsul .tile .val{font-size:17px}.tiles.ts-bar .tb{height:3px;margin-top:2px}}
 </style>
 <script>/* tema diterapkan sebelum halaman tampil, supaya tidak berkedip */
 try{const c=JSON.parse(localStorage.getItem('hilux.cfg')||'{}'),m=c.theme||'dark',hm=x=>{const[a,b]=String(x).split(':');return(+a||0)*60+(+b||0)},d=new Date(),n=d.getHours()*60+d.getMinutes(),f=hm(c.lightFrom||'06:00'),t=hm(c.lightTo||'18:00');
@@ -269,7 +291,7 @@ document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(m
           <div class="fig" id="trendFig"><svg id="trendSvg" aria-label="Grafik tren" role="img"></svg></div>
           <div class="note" id="trendNote"></div>
         </div>
-        <div class="gbar"><button class="btn" id="gnext">Gaya gauge: <b id="gstyleLbl">Klasik</b> ›</button><p class="note">Ketuk dua kali gauge Boost untuk mereset nilai puncak. Tanda “--” berarti ECU tidak mengirim data itu.</p></div>
+        <div class="gbar"><button class="btn" id="gnext">Gaya gauge: <b id="gstyleLbl">Klasik</b> ›</button><button class="btn" id="tnext">Kotak data: <b id="tstyleLbl">Kartu</b> ›</button><p class="note">Ketuk dua kali gauge Boost untuk mereset nilai puncak. Tanda “--” berarti ECU tidak mengirim data itu.</p></div>
       </div>
       <div class="side">
         <div class="card"><h2>Tekanan ban</h2><div class="minitires" id="minitires"></div></div>
@@ -388,6 +410,10 @@ document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(m
         <h2>Gaya gauge</h2>
         <div class="gpick" id="gpick"></div>
       </div>
+      <div class="card" style="grid-column:1/-1">
+        <h2>Gaya kotak data</h2>
+        <div class="tpick" id="tpick"></div>
+      </div>
       <div class="card">
         <h2>Satuan &amp; suara</h2>
         <div class="field"><label for="ubo">Satuan boost</label><select id="ubo"><option>bar</option><option>psi</option><option>kPa</option></select></div>
@@ -484,7 +510,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04j';
+const APP_VER='2026.12.04k';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -903,14 +929,14 @@ function simStep(){tt+=0.2;const s=SC[scen];
 // ---------- tampilan ----------
 const G=[{k:'boost',lab:'Boost',min:-20,max:300,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
   {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
-// ---------- gaya gauge (10 pilihan) ----------
+// ---------- gaya gauge (16 pilihan) ----------
 const GC_D={n:'#3fd0e0',a:'#ffbf3c',r:'#ff4d4d',off:'#55636b',seg:'#263036'},GC_L={n:'#0a9cb0',a:'#d99400',r:'#e03535',off:'#aab6bd',seg:'#e2e8ec'};
 const GC=Object.assign({},GC_D);
 // warna gauge/tren gelap → padanan terang (gaya Retro tetap krem)
 const TMAP={'#2a343a':'#dfe6ea','#263036':'#e2e8ec','#20292e':'#e5ebee','#1f282d':'#e5ebee','#1a2226':'#edf1f4','#12181b':'#ffffff','#2f3a40':'#cfd8de',
   '#8a979e':'#5c6a73','#9fb0b7':'#4f5d66','#c9d3d7':'#33424c','#e8eef0':'#13202a','#fff':'#13202a','#ffffff':'#13202a','#0f1316':'#ffffff','#3fd0e0':'#0a9cb0','#ff9a1f':'#e2730a'};
 const TH=x=>document.documentElement.dataset.theme==='light'?x.replace(/#[0-9a-fA-F]{6}\b|#fff\b/g,c=>TMAP[c.toLowerCase()]||c):x;
-const Pt=(r,a,cx,cy)=>{const t=a*Math.PI/180;return[+(cx+r*Math.sin(t)).toFixed(2),+(cy-r*Math.cos(t)).toFixed(2)]};
+const Pt=(r,a,cx=100,cy=100)=>{const t=a*Math.PI/180;return[+(cx+r*Math.sin(t)).toFixed(2),+(cy-r*Math.cos(t)).toFixed(2)]};
 function ARC(r,a0,a1,cx=100,cy=100){
   if(a1-a0>=359.9){const[x0,y0]=Pt(r,a0,cx,cy),[x1,y1]=Pt(r,a0+180,cx,cy);return`M${x0} ${y0}A${r} ${r} 0 1 1 ${x1} ${y1}A${r} ${r} 0 1 1 ${x0} ${y0}`}
   const[x0,y0]=Pt(r,a0,cx,cy),[x1,y1]=Pt(r,a1,cx,cy);return`M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`}
@@ -932,6 +958,24 @@ const arcTrack=(sp,r,w,col='#2a343a',cap='round')=>`<path d="${ARC(r,sp.a0,sp.a1
 const arcVal=(sp,r,w,cap='round',extra='')=>`<path class="arc" d="${ARC(r,sp.a0,sp.a1,sp.cx,sp.cy)}" pathLength="100" stroke-dasharray="0 100" fill="none" stroke="${GC.n}" stroke-width="${w}" stroke-linecap="${cap}" ${extra}/>`;
 
 const svgTexts=(sp,o)=>`<text class="sl" x="100" y="${o.lab}" fill="${o.lc}" font-size="14" text-anchor="middle" font-family="Barlow Semi Condensed,Barlow,sans-serif">${sp.lab} · ${sp.u}</text><text class="sv" x="100" y="${o.val}" fill="${o.vc}" font-size="${o.fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="Barlow Semi Condensed,Barlow,sans-serif">--</text><text class="spk" x="100" y="${o.pk}" fill="${o.lc}" font-size="12" text-anchor="middle" font-family="Barlow Semi Condensed,Barlow,sans-serif"></text>`;
+
+// ---- bahan gaya instrumen (warna sengaja tidak ikut tema terang: tampil seperti instrumen asli) ----
+const FF='Barlow Semi Condensed,Barlow,sans-serif';
+// skala kedua di lingkar dalam: bar↔psi untuk boost, °F untuk suhu
+function altScale(sp){const g=sp.g;if(!g)return null;
+  if(g.boost){const u=cfg.ubo==='psi'?'bar':'psi';return{u,a:conv(g.min,u),b:conv(g.max,u)}}
+  if(g.u==='°C')return{u:'°F',a:g.min*9/5+32,b:g.max*9/5+32};return null}
+function altTicks(sp,r1,r2,rl,col,fs,uy){const al=altScale(sp);if(!al)return'';let s='';const span=sp.a1-sp.a0,{v,st}=niceTicks(al.a,al.b),pos=x=>sp.a0+(x-al.a)/(al.b-al.a)*span;
+  for(const x of v){const a=pos(x),[x1,y1]=Pt(r1,a),[x2,y2]=Pt(r2,a),[lx,ly]=Pt(rl,a);
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="1.6"/><text x="${lx}" y="${ly}" fill="${col}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" font-family="${FF}">${+x.toFixed(1)}</text>`;
+    for(let m=1;m<4;m++){const xv=x+st*m/4;if(xv>al.b+1e-9)break;const am=pos(xv),[a1x,a1y]=Pt(r1,am),[a2x,a2y]=Pt(r1-(r1-r2)*.55,am);s+=`<line x1="${a1x}" y1="${a1y}" x2="${a2x}" y2="${a2y}" stroke="${col}" stroke-width="1" opacity=".75"/>`}}
+  return s+`<path d="${ARC(r1,sp.a0,sp.a1)}" fill="none" stroke="${col}" stroke-width="1.4"/><text x="100" y="${uy}" fill="${col}" font-size="${fs+1}" font-weight="600" text-anchor="middle" font-family="${FF}">${al.u}</text>`}
+const bezel=(id,r=99,w=8)=>`<linearGradient id="${id}bz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7f9fa"/><stop offset=".3" stop-color="#8e979c"/><stop offset=".52" stop-color="#eef1f2"/><stop offset=".78" stop-color="#6b7479"/><stop offset="1" stop-color="#d9dee0"/></linearGradient>`;
+const bezelRing=(id,r=99,w=8)=>`<circle cx="100" cy="100" r="${r}" fill="url(#${id}bz)"/><circle cx="100" cy="100" r="${r-w}" fill="#050606"/>`;
+const pkTick=(sp,r1,r2,col)=>sp.boost?`<g class="pkm" opacity="0"><line x1="100" y1="${100-r1}" x2="100" y2="${100-r2}" stroke="${col}" stroke-width="3.5" stroke-linecap="round"/></g>`:'';
+const txt=(sp,o)=>`<text class="sl" x="100" y="${o.lab}" fill="${o.lc}" font-size="${o.ls||12}" font-weight="700" letter-spacing="1.5" text-anchor="middle" font-family="${FF}">${esc(sp.lab.toUpperCase())}</text>`+
+  `<text x="100" y="${o.lab+(o.ls||12)+1}" fill="${o.lc}" font-size="${(o.ls||12)-2}" text-anchor="middle" font-family="${FF}">${esc(sp.u)}</text>`+
+  `<text class="sv" x="100" y="${o.val}" fill="${o.vc}" font-size="${o.fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="${o.font||FF}">--</text><text class="spk" x="100" y="${o.pk}" fill="${o.lc}" font-size="10" text-anchor="middle" font-family="${FF}"></text>`;
 const GSTYLES={
   klasik:{name:'Klasik',a0:-135,a1:135,svg:sp=>arcTrack(sp,84,15)+arcVal(sp,84,15)+pkLine(sp,74,96)},
   analog:{name:'Jarum analog',a0:-135,a1:135,svg:sp=>`<circle cx="100" cy="100" r="96" fill="#12181b" stroke="#2f3a40" stroke-width="2"/>`+redZone(sp,88,7,.6)+dialTicks(sp,92,80,86,64,'#c9d3d7','#9fb0b7',16)+pkLine(sp,78,94)+needle(sp,82,'#ff9a1f')+svgTexts(sp,{lab:128,val:156,pk:178,fs:30,lc:'#8a979e',vc:'#e8eef0'})},
@@ -954,13 +998,43 @@ const GSTYLES={
       `<circle cx="100" cy="100" r="82" fill="none" stroke="#1f282d" stroke-width="10"/><circle cx="100" cy="100" r="66" fill="none" stroke="#1a2226" stroke-width="1.5"/>`+arcVal(sp,82,10,'round',`filter="url(#glow-${sp.k})"`)+pkLine(sp,70,94)},
   retro:{name:'Retro',a0:-135,a1:135,svg:sp=>`<circle cx="100" cy="100" r="97" fill="#b9a77c"/><circle cx="100" cy="100" r="91" fill="#efe4c8"/>`+redZone(sp,84,8,.75)+dialTicks(sp,88,76,82,62,'#2a2418','#2a2418',17)+
       `<rect x="70" y="140" width="60" height="26" rx="4" fill="#2a2418"/>`+(sp.boost?`<g class="pkm" opacity="0"><line x1="100" y1="${100-74}" x2="100" y2="${100-90}" stroke="#c0392b" stroke-width="4"/></g>`:'')+needle(sp,80,'#c0392b')+svgTexts(sp,{lab:124,val:154,pk:181,fs:20,lc:'#5a4d32',vc:'#efe4c8'})},
+  chrome:{name:'Chrome klasik',a0:-140,a1:140,svg:sp=>{const id='g'+sp.k,M='#9ff2da';
+    return`<defs>${bezel(id)}<radialGradient id="${id}f" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="#1c1f21"/><stop offset="1" stop-color="#040505"/></radialGradient></defs>`+bezelRing(id,99,9)+
+      `<circle cx="100" cy="100" r="88" fill="url(#${id}f)"/><path d="${ARC(70,sp.a0,sp.a1)}" fill="none" stroke="${M}" stroke-width="2"/>`+redZone(sp,73,4,.85)+
+      dialTicks(sp,70,61,65,81,M,M,14)+altTicks(sp,52,46,39,M,8,76)+
+      `<rect x="71" y="126" width="58" height="22" rx="2" fill="#020303" stroke="#23292c"/>`+txt(sp,{lab:160,val:137.5,pk:186,fs:16,lc:M,vc:M,ls:11,font:'ui-monospace,Menlo,monospace'})+pkTick(sp,62,84,'#f2c14e')+
+      `<g class="needle"><path d="M98.7 122 L99.3 ${100-82} L100.7 ${100-82} L101.3 122 Z" fill="#ff2a1a"/><rect x="95.5" y="104" width="9" height="14" rx="2" fill="#070808"/></g>`+
+      `<circle cx="100" cy="100" r="10" fill="#070808" stroke="#2b3134" stroke-width="1.5"/><circle cx="97" cy="97" r="3" fill="#3a4246" opacity=".6"/>`}},
+  putih:{name:'Putih klasik',a0:-135,a1:135,svg:sp=>{const id='g'+sp.k,K='#15191b';
+    return`<defs>${bezel(id)}<radialGradient id="${id}f" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#fbfaf6"/><stop offset="1" stop-color="#e4e0d5"/></radialGradient></defs>`+bezelRing(id,99,8)+
+      `<circle cx="100" cy="100" r="90" fill="url(#${id}f)"/>`+redZone(sp,86,6,.9)+dialTicks(sp,88,77,82,64,K,K,16)+altTicks(sp,50,45,38,'#6c6a62',8,74)+
+      txt(sp,{lab:126,val:156,pk:180,fs:22,lc:'#4c4a44',vc:K,ls:11})+pkTick(sp,74,90,'#1f6fd1')+
+      `<g class="needle"><path d="M98 116 L99.4 ${100-84} L100.6 ${100-84} L102 116 Z" fill="#d0281c"/></g><circle cx="100" cy="100" r="8" fill="${K}"/><circle cx="100" cy="100" r="3" fill="#d0281c"/>`}},
+  carbon:{name:'Carbon racing',a0:-135,a1:135,svg:sp=>{const id='g'+sp.k,W='#ecebe6';
+    return`<defs><pattern id="${id}p" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#131619"/><rect width="4" height="4" fill="#1f2327"/><rect x="4" y="4" width="4" height="4" fill="#1f2327"/></pattern></defs>`+
+      `<circle cx="100" cy="100" r="98" fill="#3a3f43"/><circle cx="100" cy="100" r="94" fill="url(#${id}p)"/>`+
+      `<path d="${ARC(90,sp.a0,sp.a1)}" fill="none" stroke="#0b0d0e" stroke-width="6"/>`+arcVal(sp,90,6,'butt')+redZone(sp,82,5,.8)+dialTicks(sp,84,73,78,60,W,W,15)+
+      txt(sp,{lab:128,val:154,pk:178,fs:24,lc:'#b9b8b2',vc:W,ls:11})+pkTick(sp,72,88,'#ffd400')+
+      `<g class="needle"><path d="M97.5 114 L99.5 ${100-80} L100.5 ${100-80} L102.5 114 Z" fill="#ff7a00"/></g><circle cx="100" cy="100" r="9" fill="#0b0d0e" stroke="#ff7a00" stroke-width="2"/>`}},
+  pesawat:{name:'Instrumen pesawat',a0:-140,a1:140,svg:sp=>{const W='#eeeeea';let sc='';
+    for(const[x,y]of[[14,14],[186,14],[14,186],[186,186]])sc+=`<circle cx="${x}" cy="${y}" r="6" fill="#3b3f42"/><line x1="${x-4}" y1="${y-4}" x2="${x+4}" y2="${y+4}" stroke="#16181a" stroke-width="1.6"/>`;
+    return`<rect x="1" y="1" width="198" height="198" rx="22" fill="#1c1e20"/>${sc}<circle cx="100" cy="100" r="93" fill="#0c0d0e" stroke="#2c2f31" stroke-width="3"/>`+
+      redZone(sp,84,9,.85)+dialTicks(sp,90,76,84,61,W,W,18).replace(/stroke-width="3"/g,'stroke-width="4.5"')+
+      txt(sp,{lab:124,val:152,pk:173,fs:20,lc:'#9c9c96',vc:W,ls:11})+pkTick(sp,72,90,'#3fd07a')+
+      `<g class="needle"><path d="M97 120 L97 ${100-66} L100 ${100-86} L103 ${100-66} L103 120 Z" fill="${W}"/><rect x="97" y="${100-66}" width="6" height="16" fill="#ff8c1a"/></g><circle cx="100" cy="100" r="9" fill="#2c2f31" stroke="#55595c" stroke-width="2"/>`}},
+  minimal:{name:'Minimal tipis',a0:-130,a1:130,svg:sp=>arcTrack(sp,88,3)+redZone(sp,88,3,.9)+arcVal(sp,88,7)+pkLine(sp,80,96)},
+  gradasi:{name:'Gradasi warna',a0:-120,a1:120,svg:sp=>{const id='g'+sp.k;
+    return`<defs><linearGradient id="${id}gr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2ecc71"/><stop offset=".55" stop-color="#f1c40f"/><stop offset="1" stop-color="#e74c3c"/></linearGradient></defs>`+
+      `<path d="${ARC(80,sp.a0,sp.a1)}" fill="none" stroke="url(#${id}gr)" stroke-width="16" opacity=".95"/>`+
+      dialTicks(sp,96,90,93,56,'#8a979e','#8a979e',13).replace(/<text[^>]*>[^<]*<\/text>/g,'')+pkLine(sp,70,90)+
+      `<g class="needle"><path d="M93 1 L107 1 L100 14 Z" fill="#e8eef0"/><rect x="98.5" y="12" width="3" height="18" rx="1.5" fill="#e8eef0"/></g>`}},
 };
 const GKEYS=Object.keys(GSTYLES);
 // Skala gauge boost ikut batas peringatan (turbo upgrade bisa >2 bar): minimal 300 kPa, dibulatkan ke 50 kPa
 function boostScale(){return Math.max(300,Math.ceil((cfg.tboost||160)*1.2/50)*50)}
 function gspec(g,style){const st=GSTYLES[style];if(g.boost)g.max=boostScale();let dmin=g.min,dmax=g.max,u=g.u,w=g.w&&g.w();
   if(g.boost){u=cfg.ubo;dmin=conv(g.min,u);dmax=conv(g.max,u);w=cfg.tboost}
-  return{k:g.k,boost:!!g.boost,lab:g.lab,u,dmin,dmax,warnF:Math.min(1,Math.max(0,(w-g.min)/(g.max-g.min))),a0:st.a0??0,a1:st.a1??0,cx:100,cy:st.cy??100}}
+  return{k:g.k,boost:!!g.boost,lab:g.lab,u,dmin,dmax,warnF:Math.min(1,Math.max(0,(w-g.min)/(g.max-g.min))),a0:st.a0??0,a1:st.a1??0,cx:100,cy:st.cy??100,g}}
 function gaugeHTML(g,style,idp){const sp=gspec(g,style);sp.k=idp+g.k;
   return`<div class="g s-${style}" id="${idp}g-${g.k}" data-k="${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">${TH(GSTYLES[style].svg(sp))}</svg>
   <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u">${sp.u}</div><div class="pk"></div></div></div>`}
@@ -990,7 +1064,15 @@ const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load
   ['rail','Fuel rail','MPa',1,[0x23,0x6D]],['egr','EGR','%',0,[0x2C,0x69]],['oil','Suhu oli','°C',0,0x5C],['cac','Intercooler','°C',0,0x77],['amb','Suhu luar','°C',0,0x46],
   ['tank','Sisa BBM','L',0,[0x9D,0x5E,0x10]],['range','Jarak tempuh','km',0,[0x9D,0x5E,0x10]],['fuel','Sensor tangki','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
 const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "Sisa BBM": "Sisa", "Jarak tempuh": "Jangkau", "Sensor tangki": "Sensor", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
-$('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab"><span class="lf">${x[1]}</span><span class="ls">${TSH[x[1]]||x[1]}</span></div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div></div>`).join('');
+$('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab"><span class="lf">${x[1]}</span><span class="ls">${TSH[x[1]]||x[1]}</span></div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div><div class="tb"><i></i></div></div>`).join('');
+// ---------- gaya kotak data ----------
+const TSTYLES={kartu:'Kartu',garis:'Garis tipis',besar:'Angka besar',bar:'Dengan bar',neon:'Neon',lcd:'LCD hijau',kapsul:'Kapsul',retro:'Retro krem',amber:'Amber malam',kaca:'Kaca'};
+const TKEYS=Object.keys(TSTYLES);
+// rentang tiap data untuk gaya "Dengan bar"
+const TRNG={spd:[0,160],volt:[11,15],load:[0,100],pedal:[0,100],thr:[0,100],rail:[0,200],egr:[0,100],oil:[40,130],cac:[0,90],amb:[0,50],tank:[0,()=>cfg.tankL||80],range:[0,1000],fuel:[0,100],maf:[0,200],rate:[0,25],baro:[80,105],bcmdD:[0,()=>conv(200,cfg.ubo)]};
+function applyTileStyle(){const k=TSTYLES[cfg.tstyle]?cfg.tstyle:'kartu',el=$('tiles');el.className='tiles ts-'+k;
+  const l=$('tstyleLbl');if(l)l.textContent=TSTYLES[k];
+  const pk=$('tpick');if(pk)setH(pk,TKEYS.map(x=>`<button class="topt" data-ts="${x}" aria-pressed="${x===k}"><div class="tiles ts-${x}"><div class="tile"><div class="lab"><span class="lf">Beban mesin</span></div><div class="val num"><span class="v">47</span><small>%</small></div><div class="tb"><i style="width:47%"></i></div></div></div><span>${TSTYLES[x]}</span></button>`).join(''))}
 
 const sup=()=>demo?DEMO_SUP:OBD.supported;
 const obdLive=()=>demo?demoLive:OBD.live;
@@ -1054,6 +1136,7 @@ function drawLive(dt){
     setT(e.val,val==null?'--':g.boost?fp(val,u):g.k==='rpm'?String(Math.round(val/10)*10):val.toFixed(d));setT(e.u,u);
     if(g.boost)setT(e.pk,sh?`puncak ${fp(peak,u)}`:'')}
   const hasPedal=S.has(0x5A)||S.has(0x49);
+  const tsBar=cfg.tstyle==='bar';
   for(const x of T){const t=TEL[x[0]];
     const hasP=p=>Array.isArray(p)?p.some(q=>S.has(q)):S.has(p);
     t.el.hidden=x[4]==='PEDAL'?!hasPedal:x[4]===0x11?(hasPedal||(S.size>0&&!S.has(0x11))):x[0]==='spd'?false:(S.size>0&&!hasP(x[4]))||(x[0]==='bcmdD'&&OBD.dead.has(0x70));
@@ -1064,6 +1147,7 @@ function drawLive(dt){
     if(x[0]==='rail')setT(t.u,V.railSrc==='target'?'MPa · target':'MPa');
     if(x[0]==='bcmdD'){rv=live&&V.bcmd!=null?conv(V.bcmd-(V.baro??101.3),cfg.ubo):null;dp=dec(cfg.ubo);t.el.hidden=!(live&&V.bcmd!=null);setT(t.u,cfg.ubo)}
     const val=smooth(x[0],rv,dt);setT(t.v,val!=null?val.toFixed(dp):'--');
+    if(tsBar&&TRNG[x[0]]){if(!t.bar)t.bar=t.el.querySelector('.tb i');const r=TRNG[x[0]],hi=typeof r[1]==='function'?r[1]():r[1],f=val==null?0:Math.min(1,Math.max(0,(val-r[0])/(hi-r[0])));setA(t.bar,'style','width:'+(f*100).toFixed(1)+'%')}
     t.el.classList.toggle('al',live&&x[0]==='volt'&&V.volt<cfg.tvolt&&(V.rpm||0)>500)}
 }
 let lastFrame=performance.now();
@@ -1459,6 +1543,9 @@ $('camCal').onclick=()=>{const f=frameSig();if(!f){REV.last='Aktifkan deteksi si
   cfg.camBase={r:f.r,g:f.g,b:f.b,sd:f.sd};save();logKey('Kalibrasi No Signal: terang '+Math.round(f.m)+' variasi '+Math.round(f.sd));REV.last='Kalibrasi tersimpan'};
 // gaya gauge
 $('gpick').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;cfg.gstyle=b.dataset.gs;save();buildGauges()};
+$('tpick').onclick=e=>{const b=e.target.closest('[data-ts]');if(!b)return;cfg.tstyle=b.dataset.ts;save();applyTileStyle()};
+$('tnext').onclick=()=>{const i=TKEYS.indexOf(cfg.tstyle||'kartu');cfg.tstyle=TKEYS[(i+1)%TKEYS.length];save();applyTileStyle()};
+applyTileStyle();
 $('gnext').onclick=()=>{const i=GKEYS.indexOf(cfg.gstyle);cfg.gstyle=GKEYS[(i+1)%GKEYS.length];save();buildGauges()};
 let gRebuild=0;const rebuildSoon=()=>{clearTimeout(gRebuild);gRebuild=setTimeout(buildGauges,300)};
 ['ubo','tcool','tiat','tboost'].forEach(id=>$(id).addEventListener('input',rebuildSoon));$('ubo').addEventListener('change',rebuildSoon);
