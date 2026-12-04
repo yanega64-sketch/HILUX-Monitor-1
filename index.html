@@ -221,7 +221,7 @@ nav.tabs button[aria-selected=true] svg{background:color-mix(in srgb,var(--or) 1
   .auxgrid{grid-template-columns:repeat(6,minmax(0,1fr))}
   .fig{height:150px}
 }
-@media(min-width:701px) and (max-width:1099px){.dash{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(2,minmax(0,1fr))}.side .tripc{grid-column:1/-1}
+@media(min-width:701px) and (max-width:1099px){.dash{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:minmax(0,1fr)}.side .tripc{grid-column:1/-1}
   .gauges{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.g{aspect-ratio:1/0.95}.g .val{font-size:clamp(24px,3.3vw,36px)}.g .lab,.g .u,.g .pk{font-size:12.5px}
   .tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.tile .val{font-size:24px}}
 @media(min-width:1100px){.gauges{grid-template-columns:repeat(4,minmax(0,1fr))}.g .val{font-size:clamp(30px,2.6vw,40px)}.g .lab,.g .pk{font-size:13px}}
@@ -273,7 +273,6 @@ document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(m
       </div>
       <div class="side">
         <div class="card"><h2>Tekanan ban</h2><div class="minitires" id="minitires"></div></div>
-        <div class="card"><h2>Auxbeam</h2><div class="auxgrid" id="miniaux"></div></div>
         <div class="card tripc"><div class="trendhead"><h2>Perjalanan</h2><button class="btn" id="tripReset">Reset</button></div><div class="trip" id="trip"></div></div>
       </div>
     </div>
@@ -485,7 +484,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04i';
+const APP_VER='2026.12.04j';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -1211,7 +1210,7 @@ function render(){
   const live=obdLive(),S=sup();
   setH($('minitires'),['FL','FR','RL','RR','SP'].map(p=>tireHTML(p,false)).join(''));
   setH($('colL'),tireHTML('FL',true)+tireHTML('RL',true));setH($('colR'),tireHTML('FR',true)+tireHTML('RR',true));setH($('spare'),tireHTML('SP',true));
-  setH($('miniaux'),cfg.names.map((n,i)=>auxBtn(i)).join(''));
+  if($('miniaux'))setH($('miniaux'),cfg.names.map((n,i)=>auxBtn(i)).join(''));
   setH($('auxbig'),cfg.names.map((n,i)=>`<div class="ach">${auxBtn(i)}<div class="st"><span class="pill ${aux.out[i]?'on':''}">${aux.out[i]?'ON':'OFF'}</span><span>Saluran ${i+1}</span></div></div>`).join(''));
   const online=['FL','FR','RL','RR'].filter(p=>{const x=tireAt(p);return x&&!stale(x)}).length;
   const oSt=demo?(demoLive?'OBD (demo)':scen==='mati'?'ECU diam':'OBD menghubungkan…'):(OBD.live?'OBD terhubung':OBD.dev?'OBD: '+OBD.state:'OBD belum terhubung');
