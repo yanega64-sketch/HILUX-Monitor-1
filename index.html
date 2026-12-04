@@ -15,7 +15,11 @@
    COLOUR and TYPE: arang #0f1316, cyan #3fd0e0, oranye #ff9a1f, merah peringatan; Barlow Semi Condensed untuk angka.
    LAYOUT: bar status, peringatan, gauge + tile kiri, ban + aux kanan; tab bawah; tumpuk di bawah 900px. */
 :root{color-scheme:dark;--bg:#0f1316;--panel:#171d21;--panel2:#1e262b;--line:#2a343a;--ink:#e8eef0;--dim:#8a979e;--cy:#3fd0e0;--or:#ff9a1f;--rd:#ff4d4d;--gr:#3ddc84;--am:#ffbf3c}
-:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+:root{--hdr:#0b0e10d9;--nav:#0b0e10ee;--field:#0e1215;--sw:#3a454c;--onacc:#04222a;--glow:#3fd0e014;--sh:0 1px 0 #ffffff0a inset,0 10px 28px #00000059;
+  --bgimg:radial-gradient(1100px 520px at 0% -8%,#123a4366,transparent 62%),radial-gradient(900px 480px at 105% 0%,#3d260c4d,transparent 60%)}
+:root[data-theme=light]{color-scheme:light;--bg:#eef2f5;--panel:#ffffff;--panel2:#f1f4f7;--line:#dae2e7;--ink:#13202a;--dim:#5c6a73;--cy:#0a9cb0;--or:#e2730a;--rd:#e03535;--gr:#1d9e5e;--am:#c98d00;
+  --hdr:#ffffffd9;--nav:#ffffffee;--field:#f7f9fb;--sw:#c3cdd3;--onacc:#ffffff;--glow:#0a9cb00f;--sh:0 1px 2px #13202a0d,0 8px 22px #13202a14;
+  --bgimg:radial-gradient(1100px 520px at 0% -8%,#c6eef380,transparent 62%),radial-gradient(900px 480px at 105% 0%,#ffe3c470,transparent 60%)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
@@ -23,16 +27,16 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .num{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:#0b0e10;position:sticky;top:0;z-index:5}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--hdr);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);position:sticky;top:0;z-index:5}
 header h1{font:700 22px/1 "Barlow Semi Condensed",sans-serif;margin:0}
 .mode{font-size:13px;color:var(--dim)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);border:0}
 .chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
-.scen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px max(3vw,14px);background:#0b0e10;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
+.scen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px max(3vw,14px);background:var(--hdr);border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
 .scen[hidden]{display:none}
 .scen button{min-height:36px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
-.scen button[aria-pressed=true]{background:var(--cy);color:#04222a;border-color:var(--cy);font-weight:600}
+.scen button[aria-pressed=true]{background:var(--cy);color:var(--onacc);border-color:var(--cy);font-weight:600}
 main{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px)}
 .view{display:none}.view.on{display:block}
 .warn{background:var(--rd);color:#fff;border-radius:14px;padding:10px 14px;margin-bottom:14px;font-weight:600;display:none}
@@ -72,17 +76,17 @@ main{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px)}
 .ab:disabled{opacity:.45;cursor:not-allowed}
 .truckwrap{display:grid;grid-template-columns:minmax(0,170px) 170px minmax(0,170px);justify-content:center;gap:20px 28px;align-items:center}
 .col{display:grid;gap:110px}
-.truck{height:430px;border:3px solid #55636b;border-radius:40px;position:relative}
+.truck{height:430px;border:3px solid var(--dim);border-radius:40px;position:relative}
 .truck::before{content:"";position:absolute;left:16px;right:16px;top:74px;height:42px;border-radius:10px;background:color-mix(in srgb,var(--cy) 28%,transparent)}
-.truck::after{content:"";position:absolute;left:8px;right:8px;top:212px;height:3px;background:#55636b}
-.bed{position:absolute;left:14px;right:14px;top:230px;bottom:14px;border:2px solid #3c474e;border-radius:8px}
+.truck::after{content:"";position:absolute;left:8px;right:8px;top:212px;height:3px;background:var(--dim)}
+.bed{position:absolute;left:14px;right:14px;top:230px;bottom:14px;border:2px solid var(--line);border-radius:8px}
 .tc.big{padding:14px 8px;cursor:pointer;width:100%;color:inherit}
 .tc.big .p{font-size:40px}
 .spare{display:flex;justify-content:center;margin-top:22px}
 .spare .tc{width:170px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
 .btn{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-weight:600}
-.btn.pri{background:var(--cy);color:#04222a;border-color:var(--cy)}
+.btn.pri{background:var(--cy);color:var(--onacc);border-color:var(--cy)}
 .btn.red{background:var(--rd);border-color:var(--rd);color:#fff}
 .btn:disabled{opacity:.45}
 .sheet{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:20;padding:16px}
@@ -103,17 +107,17 @@ main{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .term{background:#0a0d0f;border-radius:12px;padding:10px;height:220px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre-wrap;color:#b7e9ef}
 .inrow{display:flex;gap:8px;margin-top:8px}
-input[type=text],input[type=number],select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#0e1215;padding:6px 10px;width:100%}
+input[type=text],input[type=number],select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--field);padding:6px 10px;width:100%}
 .field{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .field:last-child{border:0}
-.sw{width:46px;height:26px;border-radius:99px;border:0;background:#3a454c;position:relative;flex:none}
+.sw{width:46px;height:26px;border-radius:99px;border:0;background:var(--sw);position:relative;flex:none}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
 .sw[aria-checked=true]{background:var(--or)}.sw[aria-checked=true]::after{left:23px}
 .pids{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;font-size:14px}
 .pids .y::before{content:"✓ ";color:var(--gr)}.pids .n{color:var(--dim)}.pids .n::before{content:"✕ "}
 .conn{display:grid;gap:10px}
 .conn .row{border:0;padding:0;flex-wrap:wrap}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:#0b0e10ee;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--nav);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{background:none;border:0;min-height:64px;font-size:13px;font-weight:600;color:var(--dim);display:grid;place-items:center;gap:2px;padding:6px 2px}
 nav.tabs button svg{width:24px;height:24px}
 nav.tabs button[aria-selected=true]{color:var(--or)}
@@ -135,7 +139,7 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 .adv::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
 .trendhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}.trendhead h2{margin:0}
 .seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{min-height:36px;padding:4px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:14px;font-weight:600}
-.seg button[aria-pressed=true]{background:var(--cy);color:#04222a;border-color:var(--cy)}
+.seg button[aria-pressed=true]{background:var(--cy);color:var(--onacc);border-color:var(--cy)}
 .fig{position:relative;height:190px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .trip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.trip div{min-width:0}.trip .k{font-size:13px;color:var(--dim)}.trip .v{font:600 22px/1.15 "Barlow Semi Condensed",Barlow,sans-serif}
 .trip .v small{font:500 13px Barlow,sans-serif;color:var(--dim);margin-left:3px}
@@ -195,13 +199,43 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
 @media(max-width:900px){.dash,.two{grid-template-columns:minmax(0,1fr)}.auxbig{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.truckwrap{grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr);gap:12px}.truck{height:340px}.col{gap:70px}.tc.big .p{font-size:30px}.g .val{font-size:34px}.chips{margin-inline-start:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- tampilan 2026.12.04e: permukaan berlapis, aksen, tema terang/gelap ---- */
+body{background:var(--bgimg),var(--bg);background-attachment:fixed;transition:background-color .3s,color .3s}
+header h1{display:flex;align-items:center;gap:9px;letter-spacing:.4px}
+header h1::before{content:"";width:8px;height:24px;border-radius:3px;background:linear-gradient(180deg,var(--cy),var(--or));box-shadow:0 0 12px color-mix(in srgb,var(--cy) 50%,transparent)}
+.g,.tile,.card,.ach,.info,.autobar,.tc.big{border:1px solid var(--line);box-shadow:var(--sh)}
+.g{background:radial-gradient(110% 85% at 50% 18%,var(--glow),transparent 72%),linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,var(--ink) 8%),var(--panel) 40%)}
+.card,.ach{background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 96%,var(--ink) 4%),var(--panel))}
+.tile{position:relative;overflow:hidden;padding-left:15px}
+.tile::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--cy);opacity:.6}
+.tile.al::before{background:var(--rd);opacity:1}
+.tile .lab{text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600}
+.card h2{text-transform:uppercase;letter-spacing:.08em;font-size:13.5px;color:var(--dim);font-weight:700}
+.warn{box-shadow:0 8px 24px color-mix(in srgb,var(--rd) 35%,transparent)}
+.btn{transition:transform .08s,background-color .2s}.btn:active,.ab:active,.camBtn:active{transform:scale(.97)}
+.btn.pri{box-shadow:0 4px 14px color-mix(in srgb,var(--cy) 30%,transparent)}
+.ab{border:1px solid var(--line)}.ab.on{border-color:transparent;box-shadow:0 6px 18px color-mix(in srgb,var(--or) 40%,transparent)}
+nav.tabs button svg{box-sizing:content-box;padding:3px 16px;border-radius:14px;transition:background-color .2s}
+nav.tabs button[aria-selected=true] svg{background:color-mix(in srgb,var(--or) 18%,transparent)}
+.themeBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;min-width:36px;padding:4px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:14px}
+.themeBtn svg{width:18px;height:18px}
+.tseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tseg button{min-height:72px;border-radius:14px;border:2px solid var(--line);background:var(--panel2);display:grid;place-items:center;gap:2px;font-weight:600;font-size:14px;padding:8px 4px}
+.tseg button svg{width:24px;height:24px}
+.tseg button[aria-pressed=true]{border-color:var(--or);background:color-mix(in srgb,var(--or) 12%,var(--panel2))}
+.thours{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}.thours input{width:120px}
+@media (max-width:700px){.themeBtn{min-height:28px;min-width:28px;padding:0 6px}.themeBtn span{display:none}.tseg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<script>/* tema diterapkan sebelum halaman tampil, supaya tidak berkedip */
+try{const c=JSON.parse(localStorage.getItem('hilux.cfg')||'{}'),m=c.theme||'dark',hm=x=>{const[a,b]=String(x).split(':');return(+a||0)*60+(+b||0)},d=new Date(),n=d.getHours()*60+d.getMinutes(),f=hm(c.lightFrom||'06:00'),t=hm(c.lightTo||'18:00');
+document.documentElement.dataset.theme=m==='light'||m==='dark'?m:m==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):((f<t?n>=f&&n<t:n>=f||n<t)?'light':'dark')}catch(e){}</script>
 </head>
 <body>
 <header>
   <h1>Hilux Monitor</h1>
   <span class="mode" id="modeLbl"></span>
   <button class="camBtn" id="camOpen" aria-label="Buka kamera mundur"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3z"/><path d="M15 10l6-3v10l-6-3"/></svg>Kamera</button>
+  <button class="themeBtn" id="themeBtn" aria-label="Ganti tema"></button>
   <span class="clock num" id="clock"></span>
   <div class="chips" id="chips"></div>
 </header>
@@ -342,6 +376,12 @@ nav.tabs button[aria-selected=true]{color:var(--or)}
         <p class="note">Jika browser bisa memindai, satu ketukan langsung menangkap semua sensor. Jika tidak, ketuk “Hubungkan sensor ban” sekali untuk tiap sensor (biasanya bernama TPMS1…TPMS4). Sensor eksternal baru menyiarkan data saat tekanan berubah atau roda berputar. Data dari Hilux Hub tetap diterima jika hub dipakai.</p>
       </div>
       <div class="card" style="grid-column:1/-1">
+        <h2>Tema tampilan</h2>
+        <div class="tseg" id="tseg" role="group" aria-label="Pilih tema"></div>
+        <div class="thours" id="thours"><span class="note">Mode terang dari jam</span><input type="time" id="lightFrom"><span class="note">sampai</span><input type="time" id="lightTo"></div>
+        <p class="note" id="themeNote"></p>
+      </div>
+      <div class="card" style="grid-column:1/-1">
         <h2>Gaya gauge</h2>
         <div class="gpick" id="gpick"></div>
       </div>
@@ -438,7 +478,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04d';
+const APP_VER='2026.12.04e';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -545,7 +585,12 @@ const UART_BASE=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae00-0000-1000-8000-00805f9b34fb','0000ffe5-0000-1000-8000-00805f9b34fb',
   '49535343-fe7d-4ae5-8fa9-9fafd205e455','6e400001-b5a3-f393-e0a9-e50e24dcca9e','0000fee7-0000-1000-8000-00805f9b34fb'];
 const normUUID=u=>{u=String(u||'').trim().toLowerCase();if(/^[0-9a-f]{4}$/.test(u))return'0000'+u+'-0000-1000-8000-00805f9b34fb';return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(u)?u:null};
-const uartList=()=>{const c=normUUID(cfg.obdSvc);return c&&!UART_BASE.includes(c)?[c,...UART_BASE]:UART_BASE};
+// service yang terakhir berhasil dicoba lebih dulu → sambung ulang lebih cepat
+const uartList=()=>{const c=normUUID(cfg.obdSvc),l=cfg.obdSvcLast;return[...new Set([l,c,...UART_BASE].filter(Boolean))]};
+const withTO=(p,ms,msg='timeout')=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error(msg)),ms))]);
+// tidur yang bisa dibangunkan lebih awal (mis. saat iklan Bluetooth perangkat terlihat)
+function wsleep(D,ms){return new Promise(r=>{const t=setTimeout(()=>{D._wake=null;r()},ms);D._wake=()=>{clearTimeout(t);D._wake=null;r()}})}
+let leaving=false;
 const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
 const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},okEver:new Set(),dead:new Set(),retries:{},pause:{},queue:[],info:'',proto:'',rate:0,manual:false,
   set(s){this.state=s;render()},
@@ -563,12 +608,12 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
   async open(){
     const g=++this.gen;
     this.set('Menghubungkan…');
-    const srv=await this.dev.gatt.connect();
+    let srv;try{srv=await withTO(this.dev.gatt.connect(),6000,'adapter tidak menjawab')}catch(e){try{this.dev.gatt.disconnect()}catch(_){}throw e}
     let svcs=[];for(const u of uartList()){try{svcs.push(await srv.getPrimaryService(u))}catch(e){}}
     this.w=this.n=null;
     for(const s of svcs){const cs=await s.getCharacteristics();
       const n=cs.find(c=>c.properties.notify||c.properties.indicate),w=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
-      if(n&&w){this.n=n;this.w=w;log('Service '+s.uuid.slice(4,8)+' dipakai');break}}
+      if(n&&w){this.n=n;this.w=w;log('Service '+s.uuid+' dipakai');if(cfg.obdSvcLast!==s.uuid){cfg.obdSvcLast=s.uuid;save()}break}}
     if(!this.n){let names=[];try{names=(await srv.getPrimaryServices()).map(x=>x.uuid)}catch(e){}
       log('Service yang terlihat: '+(names.join(', ')||'(tidak ada)'));
       throw new Error('Layanan UART adapter tidak dikenali. Lihat Pengaturan → "UUID service OBD kustom".')}
@@ -674,14 +719,15 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       }
       round++;
       this.set('ECU belum menjawab — pastikan kunci kontak ON / mesin hidup. Mencoba lagi…');
-      await sleep(round<3?3000:8000);
+      await sleep(round<3?2000:5000);
     }
   },
   onDisc(){this.gen++;this.live=false;this.w=this.n=null;if(this.pend){clearTimeout(this.pend.t);this.pend.rej(new Error('terputus'));this.pend=null}
     this.queue.splice(0).forEach(j=>j.rej(new Error('terputus')));for(const k in V)delete V[k];logKey('Adapter OBD terputus');
-    if(this.manual||!this.dev){this.set('Belum terhubung');return}
+    if(leaving)return;if(this.manual||!this.dev){this.set('Belum terhubung');return}
     this.set('Terputus, menyambung ulang…');this.retry()},
-  async retry(){for(let i=0;i<60&&!this.manual&&!this.w;i++){await sleep(5000);try{await this.open();return}catch(e){}}},
+  async retry(){if(this._retrying)return;this._retrying=true;watchAdv(this);
+    try{for(let i=0;i<400&&!this.manual&&!this.w&&!leaving;i++){await wsleep(this,i<20?1500:4000);if(this.manual||this.w)break;try{await this.open();return}catch(e){}}}finally{this._retrying=false}},
   disconnect(){this.manual=true;if(!this.dev){this.set('Belum terhubung');return}if(this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
 };
 
@@ -695,7 +741,7 @@ const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3
   async attach(dev){if(!dev._hlx){dev._hlx=1;dev.addEventListener('gattserverdisconnected',()=>this.onDisc())}
     this.dev=dev;this.manual=false;cfg.hubDev={id:dev.id,name:dev.name||''};save();await this.open()},
   async open(){this.set('Menghubungkan…');
-    const s=await(await this.dev.gatt.connect()).getPrimaryService(this.SVC);
+    let srv;try{srv=await withTO(this.dev.gatt.connect(),6000,'Hub tidak menjawab')}catch(e){try{this.dev.gatt.disconnect()}catch(_){}throw e}const s=await srv.getPrimaryService(this.SVC);
     this.cmd=await s.getCharacteristic(this.CMD);
     const st=await s.getCharacteristic(this.ST);
     st.addEventListener('characteristicvaluechanged',e=>this.onState(e.target.value));
@@ -713,8 +759,8 @@ const HUB={SVC:'a0b10001-5a1e-4c2b-9c3d-6a11d0b0e001',ST:'a0b10002-5a1e-4c2b-9c3
   send(op,ch,val){if(!this.cmd)return;const pin=(cfg.pin+'0000').slice(0,4);
     const d=new Uint8Array([...new TextEncoder().encode(pin),op,ch,val]);
     this.chain=this.chain.then(()=>this.cmd.writeValue(d)).catch(e=>log('Hub tulis gagal: '+e.message))},
-  onDisc(){this.ok=false;this.cmd=null;log('Hub terputus');if(this.manual||!this.dev){this.set('Belum terhubung');return}
-    this.set('Terputus, menyambung ulang…');(async()=>{for(let i=0;i<60&&!this.manual&&!this.ok;i++){await sleep(5000);try{await this.open();return}catch(e){}}})()},
+  onDisc(){this.ok=false;this.cmd=null;if(leaving)return;log('Hub terputus');if(this.manual||!this.dev){this.set('Belum terhubung');return}
+    this.set('Terputus, menyambung ulang…');watchAdv(this);(async()=>{for(let i=0;i<400&&!this.manual&&!this.ok&&!leaving;i++){await wsleep(this,i<20?1500:4000);if(this.ok)return;try{await this.open();return}catch(e){}}})()},
   disconnect(){this.manual=true;if(!this.dev){this.set('Belum terhubung');return}if(this.dev.gatt.connected)this.dev.gatt.disconnect();else this.onDisc()}
 };
 
@@ -759,6 +805,13 @@ const TPMSD={state:'Belum aktif',scan:null,devs:new Map(),
 // Jika browser mengizinkan (navigator.bluetooth.getDevices), adapter OBD dan Hub yang pernah dipakai
 // disambungkan sendiri saat halaman dibuka, dan dicoba ulang terus sampai perangkatnya menyala.
 // Jika tidak, muncul bar "Sambungkan" yang cukup diketuk sekali (pemilih hanya menampilkan perangkat terakhir).
+// Pantau iklan Bluetooth perangkat yang diingat: begitu terlihat, percobaan sambung langsung dijalankan
+function watchAdv(D){const d=D.dev;if(!d||d._advW||typeof d.watchAdvertisements!=='function')return;d._advW=1;
+  d.addEventListener('advertisementreceived',()=>{if(D._wake)D._wake()});d.watchAdvertisements().catch(()=>{d._advW=0})}
+// Lepas koneksi dengan rapi saat halaman ditutup / di-refresh, supaya adapter langsung bebas untuk disambung lagi
+function releaseBT(){leaving=true;for(const D of[OBD,HUB]){try{if(D.dev&&D.dev.gatt.connected)D.dev.gatt.disconnect()}catch(e){}}}
+addEventListener('pagehide',releaseBT);addEventListener('beforeunload',releaseBT);
+addEventListener('pageshow',e=>{if(e.persisted){leaving=false;AUTO.run()}});
 const AUTO={can:false,tried:false,
   async run(){if(!hasBT||demo)return;this.can=typeof navigator.bluetooth.getDevices==='function';let devs=[];
     if(this.can){try{devs=await navigator.bluetooth.getDevices()}catch(e){this.can=false}}
@@ -769,8 +822,10 @@ const AUTO={can:false,tried:false,
     if(o)this.keep(OBD,o,()=>!!OBD.w);if(h)this.keep(HUB,h,()=>HUB.ok)},
   async keep(D,dev,ok){if(!dev._hlx){dev._hlx=1;dev.addEventListener('gattserverdisconnected',()=>D.onDisc())}
     D.dev=dev;D.manual=false;
-    for(let i=0;!D.manual&&!ok()&&!demo;i++){D.set(i?'Menunggu perangkat menyala…':'Menyambung otomatis…');
-      try{await D.open();return}catch(e){}await sleep(6000)}}
+    watchAdv(D);
+    for(let i=0;!D.manual&&!ok()&&!demo&&!leaving;i++){D.set(i?'Menunggu perangkat menyala… (percobaan '+(i+1)+')':'Menyambung otomatis…');
+      try{await D.open();return}catch(e){if(i===0)log((D===OBD?'OBD':'Hub')+' belum bisa disambung: '+e.message)}
+      await wsleep(D,i<20?1500:4000)}}
 };
 function autoBar(){const el=$('autobar');if(!el)return;
   const needO=!demo&&hasBT&&cfg.obdDev&&!OBD.dev,needH=!demo&&hasBT&&cfg.hubDev&&!HUB.dev;
@@ -808,7 +863,12 @@ function simStep(){tt+=0.2;const s=SC[scen];
 const G=[{k:'boost',lab:'Boost',min:-20,max:300,boost:true},{k:'cool',lab:'Suhu Air',min:40,max:120,u:'°C',d:0,w:()=>cfg.tcool},
   {k:'iat',lab:'Suhu Intake',min:0,max:80,u:'°C',d:0,w:()=>cfg.tiat},{k:'rpm',lab:'RPM',min:0,max:4500,u:'rpm',d:0,w:()=>4000}];
 // ---------- gaya gauge (10 pilihan) ----------
-const GC={n:'#3fd0e0',a:'#ffbf3c',r:'#ff4d4d',off:'#55636b'};
+const GC_D={n:'#3fd0e0',a:'#ffbf3c',r:'#ff4d4d',off:'#55636b',seg:'#263036'},GC_L={n:'#0a9cb0',a:'#d99400',r:'#e03535',off:'#aab6bd',seg:'#e2e8ec'};
+const GC=Object.assign({},GC_D);
+// warna gauge/tren gelap → padanan terang (gaya Retro tetap krem)
+const TMAP={'#2a343a':'#dfe6ea','#263036':'#e2e8ec','#20292e':'#e5ebee','#1f282d':'#e5ebee','#1a2226':'#edf1f4','#12181b':'#ffffff','#2f3a40':'#cfd8de',
+  '#8a979e':'#5c6a73','#9fb0b7':'#4f5d66','#c9d3d7':'#33424c','#e8eef0':'#13202a','#fff':'#13202a','#ffffff':'#13202a','#0f1316':'#ffffff','#3fd0e0':'#0a9cb0','#ff9a1f':'#e2730a'};
+const TH=x=>document.documentElement.dataset.theme==='light'?x.replace(/#[0-9a-fA-F]{6}\b|#fff\b/g,c=>TMAP[c.toLowerCase()]||c):x;
 const Pt=(r,a,cx,cy)=>{const t=a*Math.PI/180;return[+(cx+r*Math.sin(t)).toFixed(2),+(cy-r*Math.cos(t)).toFixed(2)]};
 function ARC(r,a0,a1,cx=100,cy=100){
   if(a1-a0>=359.9){const[x0,y0]=Pt(r,a0,cx,cy),[x1,y1]=Pt(r,a0+180,cx,cy);return`M${x0} ${y0}A${r} ${r} 0 1 1 ${x1} ${y1}A${r} ${r} 0 1 1 ${x0} ${y0}`}
@@ -861,7 +921,7 @@ function gspec(g,style){const st=GSTYLES[style];if(g.boost)g.max=boostScale();le
   if(g.boost){u=cfg.ubo;dmin=conv(g.min,u);dmax=conv(g.max,u);w=cfg.tboost}
   return{k:g.k,boost:!!g.boost,lab:g.lab,u,dmin,dmax,warnF:Math.min(1,Math.max(0,(w-g.min)/(g.max-g.min))),a0:st.a0??0,a1:st.a1??0,cx:100,cy:st.cy??100}}
 function gaugeHTML(g,style,idp){const sp=gspec(g,style);sp.k=idp+g.k;
-  return`<div class="g s-${style}" id="${idp}g-${g.k}" data-k="${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">${GSTYLES[style].svg(sp)}</svg>
+  return`<div class="g s-${style}" id="${idp}g-${g.k}" data-k="${g.k}"><svg viewBox="0 0 200 200" aria-hidden="true">${TH(GSTYLES[style].svg(sp))}</svg>
   <div class="t"><div class="lab">${g.lab}</div><div class="val num">--</div><div class="u">${sp.u}</div><div class="pk"></div></div></div>`}
 function gaugeRefs(el,g,style){const st=GSTYLES[style],sp=gspec(g,style);
   return{el,sp,st,arcs:[...el.querySelectorAll('.arc')],needle:el.querySelector('.needle'),segs:[...el.querySelectorAll('.seg')],barH:el.querySelector('.barH'),barV:el.querySelector('.barV'),
@@ -869,7 +929,7 @@ function gaugeRefs(el,g,style){const st=GSTYLES[style],sp=gspec(g,style);
 function paintGauge(e,f,col,pf,showPk){const sp=e.sp,st=e.st;
   for(const a of e.arcs){setA(a,'stroke-dasharray',`${(100*f).toFixed(2)} 100`);setA(a,'stroke',col)}
   if(e.needle)setA(e.needle,'transform',`rotate(${(sp.a0+f*(sp.a1-sp.a0)).toFixed(2)} ${sp.cx} ${sp.cy})`);
-  if(e.segs.length){const n=Math.round(f*e.segs.length);e.segs.forEach((s,i)=>{const c=i<n?GC[s.dataset.z]:'#263036';if(s._c!==c){s.setAttribute('fill',c);s._c=c}})}
+  if(e.segs.length){const n=Math.round(f*e.segs.length);e.segs.forEach((s,i)=>{const c=i<n?GC[s.dataset.z]:GC.seg;if(s._c!==c){s.setAttribute('fill',c);s._c=c}})}
   if(e.barH){setA(e.barH,'width',(st.bar.w*f).toFixed(2));setA(e.barH,'fill',col)}
   if(e.barV){const h=st.vbar.h*f;setA(e.barV,'height',h.toFixed(2));setA(e.barV,'y',(st.vbar.y+st.vbar.h-h).toFixed(2));setA(e.barV,'fill',col)}
   if(e.pkm){setA(e.pkm,'opacity',showPk?'1':'0');
@@ -1025,7 +1085,7 @@ function drawTrend(){const svg=$('trendSvg');if(!svg||!svg.clientWidth)return;co
   if(W>420)for(const m of[5,4,3,2,1,0]){const xx=x(t1-m*60).toFixed(1);g+=`<text x="${xx}" y="${H-6}" fill="#8a979e" font-size="13" text-anchor="middle">${m?'-'+m+' mnt':'kini'}</text>`}
   let path='';if(pts.length>1)path=`<path d="${pts.map((p,i)=>(i?'L':'M')+x(p.t).toFixed(1)+' '+y(p.v).toFixed(1)).join('')}" fill="none" stroke="#3fd0e0" stroke-width="2.5" stroke-linejoin="round"/>`
     +`<path d="${pts.map((p,i)=>(i?'L':'M')+x(p.t).toFixed(1)+' '+y(p.v).toFixed(1)).join('')}L${x(pts[pts.length-1].t).toFixed(1)} ${H-B}L${x(pts[0].t).toFixed(1)} ${H-B}Z" fill="#3fd0e0" opacity=".1"/>`;
-  svg.innerHTML=g+path;
+  svg.innerHTML=TH(g+path);
   const vals=pts.map(p=>p.v);$('trendNote').textContent=vals.length?`Min ${Math.min(...vals).toFixed(k==='boost'?dec(cfg.ubo):k==='volt'?1:0)} · Maks ${Math.max(...vals).toFixed(k==='boost'?dec(cfg.ubo):k==='volt'?1:0)} ${trendUnit(k)}`:'Belum ada data. Grafik terisi setelah OBD terhubung.'}
 function trendSel(){setH($('trendSel'),TR.keys.map(([k,l])=>`<button data-tk="${k}" aria-pressed="${k===TR.sel}">${l}</button>`).join(''))}
 
@@ -1350,6 +1410,38 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
   navigator.serviceWorker.register('sw.js').then(r=>{offState='Siap · aplikasi tersimpan';log('Mode offline aktif');render()})
     .catch(e=>{offState='Gagal (pastikan sw.js ikut diunggah)';log('Mode offline gagal: '+e.message);render()})}
 else if(location.protocol!=='https:'&&location.hostname!=='localhost')offState='Hanya aktif di alamat https';
+// ---------- tema: gelap / terang / ikut jam / ikut sistem ----------
+const TICON={
+  dark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  light:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  system:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>'};
+const TNAME={system:'Ikuti sistem',dark:'Gelap',light:'Terang',auto:'Ikuti jam'};
+const TORDER=['system','dark','light','auto'];
+const hmin=x=>{const[a,b]=String(x||'').split(':');return(+a||0)*60+(+b||0)};
+function effTheme(){const m=cfg.theme||'dark';if(m==='light'||m==='dark')return m;
+  if(m==='system')return matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  const d=new Date(),n=d.getHours()*60+d.getMinutes(),f=hmin(cfg.lightFrom||'06:00'),t=hmin(cfg.lightTo||'18:00');
+  return(f<t?n>=f&&n<t:n>=f||n<t)?'light':'dark'}
+let themeNow=null;
+function applyTheme(force){const t=effTheme(),root=document.documentElement;
+  if(t!==themeNow||force){themeNow=t;root.dataset.theme=t;Object.assign(GC,t==='light'?GC_L:GC_D);
+    const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t==='light'?'#ffffff':'#0b0e10';
+    try{buildGauges()}catch(e){}try{drawTrend()}catch(e){}}
+  const m=cfg.theme||'dark',b=$('themeBtn');
+  if(b){b.innerHTML=TICON[m]+'<span>'+TNAME[m]+'</span>';b.title='Tema: '+TNAME[m]+' (ketuk untuk ganti)'}
+  const sg=$('tseg');if(sg)setH(sg,TORDER.map(k=>`<button data-th="${k}" aria-pressed="${k===m}">${TICON[k]}<span>${TNAME[k]}</span></button>`).join(''));
+  const th=$('thours');if(th)th.hidden=m!=='auto';
+  const nt=$('themeNote');if(nt)nt.textContent='Sekarang: '+(t==='light'?'terang':'gelap')+(m==='system'?' · mengikuti Pengaturan iPad (Tampilan & Kecerahan)':m==='auto'?' · terang '+(cfg.lightFrom||'06:00')+'–'+(cfg.lightTo||'18:00')+', selebihnya gelap':'')}
+function setTheme(m){cfg.theme=m;save();applyTheme();log('Tema: '+TNAME[m])}
+$('themeBtn').onclick=()=>setTheme(TORDER[(TORDER.indexOf(cfg.theme||'dark')+1)%TORDER.length]);
+$('tseg').onclick=e=>{const b=e.target.closest('[data-th]');if(b)setTheme(b.dataset.th)};
+$('lightFrom').value=cfg.lightFrom||'06:00';$('lightTo').value=cfg.lightTo||'18:00';
+$('lightFrom').onchange=e=>{cfg.lightFrom=e.target.value||'06:00';save();applyTheme()};
+$('lightTo').onchange=e=>{cfg.lightTo=e.target.value||'18:00';save();applyTheme()};
+try{matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>applyTheme())}catch(e){}
+setInterval(()=>applyTheme(),30000);
+applyTheme(true);
 if(demo)enterDemo();else{TPMSD.restore();AUTO.run()}
 render();
 requestAnimationFrame(frame);
