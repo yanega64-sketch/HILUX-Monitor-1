@@ -525,7 +525,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04m';
+const APP_VER='2026.12.04n';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -1082,8 +1082,8 @@ $('gauges').addEventListener('dblclick',e=>{if(e.target.closest('[data-k=boost]'
 let lastTap=0;$('gauges').addEventListener('touchend',e=>{if(!e.target.closest('[data-k=boost]'))return;const n=Date.now();if(n-lastTap<350)peak=0;lastTap=n});
 const T=[['spd','Kecepatan','km/j',0,0x0D],['volt','Tegangan','V',1,0x42],['load','Beban mesin','%',0,0x04],['pedal','Pedal gas','%',0,'PEDAL'],['thr','Throttle','%',0,0x11],
   ['rail','Fuel rail','MPa',1,[0x23,0x6D]],['egr','EGR','%',0,[0x2C,0x69]],['oil','Suhu oli','°C',0,0x5C],['cac','Intercooler','°C',0,0x77],['amb','Suhu luar','°C',0,0x46],
-  ['tank','Sisa BBM','L',0,[0x9D,0x5E,0x10]],['range','Jarak tempuh','km',0,[0x9D,0x5E,0x10]],['fuel','BBM','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
-const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "Sisa BBM": "Sisa", "Jarak tempuh": "Jangkau", "Sensor tangki": "Sensor", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
+  ['tank','Sisa BBM','L',0,[0x9D,0x5E,0x10]],['range','Jarak tempuh','km',0,[0x9D,0x5E,0x10]],['fuel','Tangki','%',0,0x2F],['maf','MAF','g/s',1,0x10],['rate','Konsumsi','L/j',1,[0x5E,0x9D]],['baro','Barometer','kPa',0,0x33],['bcmdD','Target boost','',2,0x70],['odo','Odometer','km',0,0xA6]];
+const TSH={"Kecepatan": "Kec.", "Tegangan": "Volt", "Beban mesin": "Beban", "Pedal gas": "Pedal", "Fuel rail": "Rail", "Suhu oli": "Oli", "Suhu luar": "Luar", "Barometer": "Baro", "Konsumsi": "Konsumsi", "Target boost": "Target", "Throttle": "Throttle", "EGR": "EGR", "BBM": "BBM", "Tangki": "Tangki", "Sisa BBM": "Sisa", "Jarak tempuh": "Jangkau", "Sensor tangki": "Sensor", "MAF": "MAF", "Intercooler": "IC", "Odometer": "Odo"};
 $('tiles').innerHTML=T.map(x=>`<div class="tile" id="t-${x[0]}"><div class="lab"><span class="lf">${x[1]}</span><span class="ls">${TSH[x[1]]||x[1]}</span></div><div class="val num"><span class="v">--</span><small>${x[2]}</small></div><div class="tb"><i></i></div></div>`).join('');
 // ---------- gaya kotak data ----------
 const TSTYLES={kartu:'Kartu',garis:'Garis tipis',besar:'Angka besar',bar:'Dengan bar',neon:'Neon',lcd:'LCD hijau',kapsul:'Kapsul',retro:'Retro krem',amber:'Amber malam',kaca:'Kaca'};
