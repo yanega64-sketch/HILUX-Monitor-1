@@ -482,7 +482,7 @@ const V={};            // nilai OBD terkini (key → angka)
 let peak=0;
 const tires={};        // sensorId → {id,fmt,p,t,b,bv,alarm,rssi,seen}
 const aux={out:[false,false,false,false,false,false]};
-const APP_VER='2026.12.04f';
+const APP_VER='2026.12.04g';
 // Log aplikasi: disimpan di browser (400 baris terakhir) supaya tetap ada setelah halaman dimuat ulang
 const logLines=(()=>{try{return JSON.parse(localStorage.getItem('hilux.log')||'[]')}catch(e){return[]}})();
 let logSaveT=0;
@@ -595,7 +595,10 @@ const withTO=(p,ms,msg='timeout')=>Promise.race([p,new Promise((_,r)=>setTimeout
 // tidur yang bisa dibangunkan lebih awal (mis. saat iklan Bluetooth perangkat terlihat)
 function wsleep(D,ms){return new Promise(r=>{const t=setTimeout(()=>{D._wake=null;r()},ms);D._wake=()=>{clearTimeout(t);D._wake=null;r()}})}
 let leaving=false;
-const writeChunk=(c,d)=>c.properties.write?c.writeValue(d):(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
+// Tulis tanpa menunggu konfirmasi BLE bila adapter mengizinkan (hemat 1 putaran radio per perintah)
+let wNoRsp=true;
+const writeChunk=async(c,d)=>{if(wNoRsp&&c.properties.writeWithoutResponse&&c.writeValueWithoutResponse){try{return await c.writeValueWithoutResponse(d)}catch(e){wNoRsp=false;log('Tulis tanpa respons gagal, kembali ke mode biasa')}}
+  return c.writeValue(d)};
 const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung',live:false,supported:new Set(),off:new Set(),fails:{},okEver:new Set(),dead:new Set(),retries:{},pause:{},queue:[],info:'',proto:'',rate:0,manual:false,
   set(s){this.state=s;render()},
   // quick=true: pemilih Bluetooth hanya menampilkan adapter terakhir (cukup satu ketukan)
@@ -658,7 +661,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
       this.info=ELM.flat(await this.send('ATI').catch(()=>''));logKey('Adapter: '+(this.info||'(tidak menjawab ATI)'));
       await this.ecu(g);
       // "010C1" = minta adapter langsung menjawab setelah 1 balasan ECU, tanpa menunggu ECU lain → data jauh lebih cepat
-      this.sfx=false;try{const t=await this.send('010C1',1500);if(/410C[0-9A-F]{4}/.test(t.replace(/\s/g,'').toUpperCase())){this.sfx=true;logKey('Mode cepat aktif (akhiran 1)')}else logKey('Mode cepat tidak didukung: '+ELM.flat(t))}catch(e){}
+      this.sfx=false;try{const t=await this.send('010C1',1500);if(/410C[0-9A-F]{4}/.test(t.replace(/\s/g,'').toUpperCase())){this.sfx=true;logKey('Mode cepat aktif (akhiran 1)')}else{logKey('Mode cepat tidak didukung: '+ELM.flat(t));try{await this.send('ATAT2',1000);logKey('ATAT2 (waktu tunggu agresif) aktif')}catch(_){}}}catch(e){}
       let cycle=0,empty=0,t0=Date.now(),cnt=0,slowI=0;
       while(alive()){
         while(this.queue.length){const j=this.queue.shift();try{j.res(await this.send(j.cmd,j.to))}catch(e){j.rej(e)}}
@@ -670,7 +673,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         const nowT=Date.now(),okP=p=>this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT);
         const slowAll=pickAlt([...new Set(SLOW.concat(ALT.flat(),EST?[0x0F,0x2C,0x69]:[]))],this.supported).filter(okP);
         const slow1=slowAll.length?slowAll[slowI++%slowAll.length]:null;
-        let list=[BPP,0x0C,PP??0x11,0x0D,BPP,cycle%2?0x04:null,slow1];
+        let list=[BPP,0x0C,PP??0x11,BPP,cycle%2?0x0D:null,cycle%3===0?0x04:null,slow1];
         if(cycle%60===0)list.push(...SLOW2);
         list=list.filter(p=>p!=null).filter(p=>(p===BPP&&manual)||(this.supported.has(p)&&!this.off.has(p)&&!this.dead.has(p)&&!(this.pause[p]>nowT)));
         let ok=0;
@@ -692,7 +695,7 @@ const OBD={dev:null,w:null,n:null,buf:'',pend:null,gen:0,state:'Belum terhubung'
         if(this.off.size&&Date.now()-(this.offRetry||0)>30000){this.offRetry=Date.now();
           for(const p of this.off){this.fails[p]=0}log('Mencoba ulang PID: '+[...this.off].map(h2).join(', '));this.off.clear()}
         cycle++;const dt=(Date.now()-t0)/1000;if(dt>=2){this.rate=cnt/dt;t0=Date.now();cnt=0}
-        await sleep(10);
+        await sleep(2);
       }
     }catch(e){if(g!==this.gen)return;log('Sesi error: '+e.message);this.set('Error, mencoba ulang…');await sleep(4000);if(g===this.gen&&this.w)this.session(g)}
   },
@@ -996,7 +999,7 @@ function beep(){if(!cfg.snd||!actx)return;try{const o=actx.createOscillator(),g=
 // mengejar nilai itu secara eksponensial setiap frame (≈60 fps) sehingga jarum dan angka bergerak mulus.
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SM={};
-const TAU={rpm:.16,boost:.16,spd:.35,load:.25,thr:.15,cool:.8,iat:.6,volt:.6,rail:.25,egr:.4,oil:.8,amb:1,fuel:1.5,maf:.25,rate:.4,baro:1,peak:.12};
+const TAU={rpm:.1,boost:.1,spd:.35,load:.25,thr:.15,cool:.8,iat:.6,volt:.6,rail:.25,egr:.4,oil:.8,amb:1,fuel:1.5,maf:.25,rate:.4,baro:1,peak:.12};
 // Waktu antar-data diukur per nilai: jika data datang jarang (browser hemat daya, adapter lambat),
 // jarum diperlambat agar tetap bergerak terus sampai data berikutnya tiba — bukan melompat lalu diam.
 const LASTV={},IVL={};
@@ -1005,7 +1008,8 @@ function smooth(k,target,dt){
   const now=performance.now(),L=LASTV[k];
   if(!L)LASTV[k]={v:target,t:now};else if(L.v!==target){const iv=Math.min(2,(now-L.t)/1000);IVL[k]=IVL[k]==null?iv:IVL[k]*.7+iv*.3;L.v=target;L.t=now}
   if(SM[k]==null||reduceMotion){SM[k]=target;return target}
-  const tau=Math.max(TAU[k]||.3,(IVL[k]||0)*.6);
+  const FASTK=k==='rpm'||k==='boost'||k==='pedal'||k==='peak'||k==='spd';
+  const tau=FASTK?Math.min(.22,Math.max(.08,(IVL[k]||0)*.3)):Math.max(TAU[k]||.3,(IVL[k]||0)*.6);
   SM[k]+=(target-SM[k])*(1-Math.exp(-dt/tau));
   if(Math.abs(target-SM[k])<1e-4)SM[k]=target;
   return SM[k]}
